@@ -54,3 +54,16 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  edge:
+    name: Contador a bordo (Python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testes do contador
+        # Só a biblioteca padrão: não instala nada. A API dos testes é de mentira e roda aqui mesmo.
+        run: python3 -m unittest discover -s edge -t edge
+      - name: Compatível com o Python 3.7 da placa
+        # A Coral Dev Board vem com Python 3.7. O vermin lê o código e falha se algo exigir versão mais nova.
+        run: pipx run vermin -t=3.7- --no-tips --violations edge/counter edge/tests
