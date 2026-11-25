@@ -1,123 +1,147 @@
-# Template de hackathon
+# Bus occupancy (working title)
 
-Ponto de partida para qualquer hackathon do time: front, API, banco opcional, Docker, CI e deploy. Sobe com um comando e já funciona de ponta a ponta com um exemplo, que você troca pelo desafio.
+**Shows, at the stop and before boarding, how full the next buses are. The count is made inside the bus by a small camera device that sends only numbers, never images.**
 
-O material do time (playbook, pendências, pitch, notas e lições de cada evento) não fica aqui: mora no repositório privado `hackathons-interno`, clonado na pasta `interno/`. O repositório do projeto é público e é o que o avaliador abre.
+A passenger who uses a wheelchair, travels with a child or cannot stand for long needs to know whether the next bus has room, and whether waiting a few minutes for the following one is the better choice. Operators, in turn, usually learn how full their buses were long after the trip. This project counts the people who board and alight at the door, on a low-cost board that runs the detection itself, and publishes the occupancy in three places: a screen at the stop, a panel for the operator and a standard open-data feed.
 
-## Começar
+Built for the [2027 WFEO Hackathon on Sustainable Transport Engineering](https://worldengineeringday.net/hackathon/), Challenge 3: Smart, Digital and Data-Driven Transport.
 
-Só é preciso ter Docker.
+**Demo: [FILL IN: public link]**
 
-1. No GitHub: **Use this template** (em Settings do repositório do template, marque *Template repository* uma vez) e clone o repositório novo.
-2. Suba:
-
-   ```bash
-   cp .env.example .env
-   docker compose up -d --build
-   ```
-
-3. Abra http://localhost:8080. A API responde em http://localhost:3000/api/health.
-
-Para desenvolver com recarga automática:
-
-```bash
-docker compose -f docker-compose.dev.yml up
-```
-
-Front em http://localhost:5173. Os outros comandos do dia a dia estão no [`AGENTS.md`](AGENTS.md).
-
-## O que vem dentro
-
-```
-packages/contract   O formato dos dados entre front e API, com dados de exemplo
-apps/web            Front: React, Vite, TypeScript, TanStack Query, textos em português e inglês
-apps/api            API: NestJS, dados em memória ou PostgreSQL
-deploy/vm           Script de deploy e Caddyfile da máquina da demo
-.github/workflows   CI rápido, teste do Docker quando a infra muda e deploy por SSH
-.agents/skills      Skills do time, lidas por qualquer agente (o Claude Code acha pela entrada em .claude/skills)
-docs                Deploy e modelo de README do projeto
-AGENTS.md           Guia do repositório para o time e para os agentes de código
-```
-
-| Ideia | Como funciona |
+| | |
 |---|---|
-| **Contrato primeiro** | Front e API combinam os formatos em `packages/contract`. O front trabalha em cima do exemplo (`VITE_API_MODE=mock`) enquanto a API não existe; depois troca para a API sem mudar nenhuma tela. |
-| **Banco opcional** | O PostgreSQL liga no `.env` (`COMPOSE_PROFILES=db`). Sem ele, a API guarda os dados em memória. |
-| **Demo a um comando** | `POST /api/dev/reset` volta aos dados iniciais. `GET /api/health` diz se os dados estão no banco ou em memória. |
-| **Mesmo ambiente para todos** | Tudo roda no Docker, inclusive testes e conferência de tipos. Funciona igual em Windows, macOS e Linux. |
-| **Deploy pronto** | Um script na máquina (`deploy/vm/deploy.sh`), com Caddy e HTTPS automático, e um workflow que o dispara pelo GitHub. |
+| ![Operator panel with the occupancy of two buses, the weather and the counts received](docs/panel.png) | ![Stop display with the next two buses, minutes to arrival and occupancy](docs/stop.png) |
+| **Operator panel.** Occupancy of each bus, the counts as they arrive (with the delay of the ones that waited in the offline queue), the weather stored with each count, and the text of the SMS a passenger would receive. | **Stop display.** The next two buses with minutes and occupancy, written out and drawn as a four-step bar so it does not depend on colour, and a suggestion to board or to wait for the next one. |
 
-## Ligar o banco
+## What is in the prototype
 
-No `.env`:
+- **On-board counter** (`edge/`): person detection with TensorFlow Lite, a tracker and a counting line. Events are written to disk before being sent, so a bus without signal loses nothing. See [`edge/README.md`](edge/README.md).
+- **API** (`apps/api`): receives the counts, ignores repeated ones, keeps the occupancy of each bus and stores the weather at the moment of each count.
+- **Stop display and operator panel** (`apps/web`): in Portuguese and English.
+- **GTFS-Realtime feed**: vehicle positions feed with `occupancy_status` and `occupancy_percentage`, so trip-planning apps that read this standard can show the same information.
 
-```
-COMPOSE_PROFILES=db
-DATABASE_URL=postgresql://app:app@db:5432/app
-```
+## How to run
 
-Depois `docker compose up -d --build`. O `health` passa a responder `{"ok":true,"data":"postgres"}`.
-
-## Material do time
-
-De dentro da pasta do projeto, uma vez por pessoa:
+With Docker:
 
 ```bash
-git clone https://github.com/Gabrielhyds/hackathons-interno.git interno
+git clone [FILL IN: repository address]
+cd [FILL IN: repository]
+cp .env.example .env
+docker compose up -d --build
 ```
 
-A pasta `interno/` está no `.gitignore`: aparece no editor ao lado do código, mas nada dela entra neste repositório. O `README.md` de lá explica como abrir a pasta de um evento novo.
+Front end at http://localhost:8080 and API at http://localhost:3000/api. No key is needed: the weather comes from Open-Meteo, which is open, and can be switched off with `WEATHER=off`.
 
-Com agente de código:
+With Node 22 or newer instead of Docker:
 
-- **Instruções:** o [`AGENTS.md`](AGENTS.md) é lido sozinho pelo Claude Code (v2.1.277 ou mais novo, sem `CLAUDE.md` no projeto), Codex, Antigravity, Copilot e Cursor. No Gemini CLI, aponte `context.fileName` para `AGENTS.md` em `.gemini/settings.json`.
-- **Linha `Co-Authored-By` nos commits:** fica a critério de cada um. No Claude Code ela vem ligada; para tirar, ponha `{"attribution": {"commit": "", "pr": ""}}` no seu `~/.claude/settings.json`. Esse arquivo vale só na sua máquina: sessão na nuvem não lê.
-- **Na sua máquina**, ele lê e edita `interno/` e faz push com o seu git, desde que você tenha clonado a pasta e tenha acesso de escrita ao repositório privado.
-- **Em sessão na nuvem**, a pasta `interno/` não existe. Adicione o repositório `hackathons-interno` à sessão, com permissão de escrita; ele fica ao lado do projeto. Sem isso, o agente não vê as pendências do time.
-- Ele não atualiza as notas sozinho em toda tarefa: quando importar, peça.
+```bash
+npm install
+npm run dev        # front end at http://localhost:5173, API at http://localhost:3000/api
+```
 
-Os detalhes estão em "Trabalhar com agentes de código", no `README.md` de lá.
+To see the occupancy change without any hardware, start the counter with made-up people (only Python is needed):
 
-## Primeira hora do hackathon
+```bash
+cd edge
+python3 -m counter --source synthetic --api http://localhost:3000/api --vehicle bus-1
+```
 
-O passo a passo completo, do dia anterior até a entrega, está em `interno/PLAYBOOK.md`. O começo:
+Then open `#/painel` (operator panel) or `#/ponto/terminal` (stop display) in the front end.
 
-1. Clone o material do time em `interno/` e abra a pasta do evento a partir de `interno/modelos`.
-2. Preencha `interno/<evento>/notas.md`: o problema, quem faz o quê, o horário de congelamento.
-3. Escreva a spec da história da demo (skill `especificar`; ela fica no material do time) e feche o contrato a partir dela: troque o exemplo `Item` em `packages/contract/src/types.ts` pelos tipos do desafio, com dados de exemplo em `fixtures/`.
-4. Front e API seguem em paralelo (seções "Dado novo, do contrato à tela" e "Especificação antes do código", no [`AGENTS.md`](AGENTS.md)).
-5. Suba o ambiente público no primeiro dia ([`docs/DEPLOY.md`](docs/DEPLOY.md)).
+Tests:
 
-## Antes de submeter
+```bash
+npm test                                          # contract, API and front end
+python3 -m unittest discover -s edge -t edge      # on-board counter
+```
 
-O repositório do projeto é lido por quem avalia. No fim:
+## Architecture
 
-1. O README do projeto entra no lugar deste: o modelo está em [`docs/modelos/README.md`](docs/modelos/README.md).
-2. Nada do template sobrando. Este comando não deve devolver nada:
+```
+            in the bus                                   server                          who reads
 
-   ```bash
-   git grep -n "PREENCHER\|FILL IN"
-   ```
+ camera -> detector -> tracker -> line                +----------+        +--------------------------------+
+                                   |                  |          | -----> | stop display (web, pt and en)  |
+                                 events               |   API    | -----> | operator panel (web)           |
+                                   |                  | (NestJS) | -----> | GTFS-Realtime feed (protobuf)  |
+                         queue on disk (SQLite)       |          |        +--------------------------------+
+                                   |                  +----------+
+                                   +--- numbers only ----^   |  ^
+                                        (HTTPS, retry)       |  +--- weather now (Open-Meteo)
+                                                             v
+                                                   memory or PostgreSQL
+```
 
-3. Nada interno versionado: o CI confere a cada PR (passo "Nada interno no repositório").
-
-## Trocar o nome
-
-O template usa nomes neutros, que podem ficar como estão: os pacotes são `@app/*` e o repositório é `hackathon-app` no `package.json`. O nome que aparece para o usuário está em `apps/web/index.html` e em `apps/web/src/i18n/`.
-
-## Rotas do exemplo
-
-| Método | Rota | O que faz |
+| Part | Technology | Role |
 |---|---|---|
-| GET | `/api/health` | Diz se a API está no ar e onde guarda os dados |
-| GET | `/api/items` | Lista os itens, do mais novo para o mais antigo |
-| POST | `/api/items` | Cria um item (`title`, `description` opcional) |
-| PATCH | `/api/items/:id` | Marca como `open` ou `done` |
-| POST | `/api/dev/seed` | Grava os dados de exemplo que faltam |
-| POST | `/api/dev/reset` | Apaga tudo e volta aos dados de exemplo |
+| `edge/counter` | Python 3.7+, TensorFlow Lite, OpenCV, SQLite | Counts boardings and alightings at the door and sends them, with an offline queue |
+| `apps/api` | NestJS | Receives counts, computes occupancy, serves the stop board, the weather and the GTFS-Realtime feed |
+| `apps/web` | React, Vite, TypeScript | Stop display and operator panel |
+| `packages/contract` | TypeScript | Data formats shared by front end and API, the occupancy rules and the simulation used in the demo |
 
-As duas últimas desligam com `DEV_ROUTES=0`.
+## API
 
-## Licença
+All routes are under `/api`.
 
-[MIT](LICENSE). Preencha o ano e o nome do time.
+| Method | Route | What it does |
+|---|---|---|
+| GET | `/health` | Says whether the API is up and where it keeps the data |
+| GET | `/network` | The route, its stops and its vehicles |
+| GET | `/vehicles` | Occupancy of each vehicle: people on board, percentage, level and age of the data |
+| POST | `/counts` | Receives a batch of count events from a counter. A repeated event id is ignored |
+| GET | `/counts` | The stored counts, newest first, with the weather at the time (`vehicleId`, `limit`) |
+| GET | `/stops/:id/board` | The next two buses at a stop, with minutes, occupancy and the suggestion to board or wait |
+| GET | `/weather` | The weather now at the configured place |
+| GET | `/gtfs-rt/vehicle-positions` | GTFS-Realtime feed in protobuf. `?format=json` returns the same content as JSON |
+| POST | `/dev/reset` | Clears the counts and restarts the demo clock. Switched off with `DEV_ROUTES=0` |
+
+The occupancy levels follow the `OccupancyStatus` values of GTFS-Realtime (`EMPTY`, `MANY_SEATS_AVAILABLE`, `FEW_SEATS_AVAILABLE`, `STANDING_ROOM_ONLY`, `CRUSHED_STANDING_ROOM_ONLY`, `FULL`), computed from the people on board, the seats and the total capacity of the vehicle.
+
+## Configuration
+
+The variables live in the `.env` file at the root; the commented model is `.env.example`.
+
+| Variable | Meaning |
+|---|---|
+| `COUNTER_TOKEN` | When set, only a counter that sends this value may post counts |
+| `VEHICLE_CAPACITY` | Seats and total capacity per vehicle, for a demo with few people (for example `bus-1:4:8`) |
+| `WEATHER`, `WEATHER_LATITUDE`, `WEATHER_LONGITUDE` | Switches the weather on or off and sets its place |
+| `DATABASE_URL`, `COMPOSE_PROFILES` | Turn PostgreSQL on. Without them the API keeps the data in memory |
+| `DEV_ROUTES` | `0` switches off the demo reset route |
+
+## Where the data comes from
+
+- **Route, stops and vehicles**: invented for the demo (one circular route with six stops and two buses). They are not a real line.
+- **Positions and minutes to arrival**: simulated from a clock that starts when the demo is reset. The prototype has no GPS.
+- **Passenger counts**: whatever a counter sends. A bus that has no recent count shows a simulated occupancy and is labelled as such on the screens.
+- **Weather**: [Open-Meteo](https://open-meteo.com/) forecast API, current conditions, licensed under CC BY 4.0.
+- **Feed format**: [GTFS Realtime](https://gtfs.org/documentation/realtime/reference/), an open specification.
+
+## Limitations
+
+- The counter has been run on a computer with a recorded video and with made-up people. It has not yet been run on the Coral Dev Board, and its accuracy at a real bus door has not been measured.
+- Positions and arrival times are simulated; only the occupancy can come from a real device.
+- The SMS is shown as text on the panel. No message is sent.
+- The weather stored with a count is the one at the moment the count reached the server. For a count that waited in the offline queue, that is later than the moment the people were counted.
+- The panel has no login.
+
+## Use of AI
+
+[FILL IN: the team reviews and completes this section before submitting.] The first version of the code, tests and documentation in this repository was written with Claude (Anthropic) from the specification of the team. The person detector is a pre-trained SSD MobileNet v2 model (COCO dataset) and was not trained by the team.
+
+## Team
+
+| Person | Role |
+|---|---|
+| [FILL IN] | [FILL IN] |
+
+## Credits
+
+- Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).
+- [GTFS Realtime](https://gtfs.org/documentation/realtime/reference/) specification and the `gtfs-realtime-bindings` library, used in the tests to check that the feed can be decoded.
+- SSD MobileNet v2 (COCO) detection model from the Coral test data, and the OpenCV sample video used to try the counter. Neither is stored in this repository.
+
+## License
+
+[MIT](LICENSE)
