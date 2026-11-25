@@ -14,7 +14,7 @@ on:
       - "package-lock.json"
       - "apps/*/package.json"
       - "packages/*/package.json"
-      - "apps/api/src/items.store.ts"
+      - "apps/api/src/counts.store.ts"
       - ".github/workflows/docker.yml"
   workflow_dispatch: {}
 
@@ -45,13 +45,17 @@ jobs:
           echo "health: ${health:-sem resposta}"
           test "$health" = '{"ok":true,"data":"postgres"}'
           curl --fail --silent http://localhost:8080/ | grep -q '<div id="root">'
-      - name: Cria, marca e lista um item no banco
+      - name: Envia uma contagem, confere a lotação no banco e volta ao começo
         run: |
           api=http://localhost:8080/api
-          id="$(curl --fail --silent -X POST -H 'Content-Type: application/json' -d '{"title":"Criado pelo CI"}' $api/items | sed -E 's/.*"id":"([^"]+)".*/\1/')"
-          curl --fail --silent -X PATCH -H 'Content-Type: application/json' -d '{"status":"done"}' "$api/items/$id" | grep -q '"status":"done"'
-          curl --fail --silent $api/items | grep -q '"title":"Criado pelo CI"'
-          curl --fail --silent -X POST $api/dev/reset | grep -q '"items":3'
+          body="{\"vehicleId\":\"bus-1\",\"events\":[{\"id\":\"ci-1\",\"at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"boarded\":3,\"alighted\":1}]}"
+          curl --fail --silent -X POST -H 'Content-Type: application/json' -d "$body" $api/counts | grep -q '"accepted":1'
+          curl --fail --silent -X POST -H 'Content-Type: application/json' -d "$body" $api/counts | grep -q '"duplicates":1'
+          curl --fail --silent $api/vehicles | grep -q '"onboard":2'
+          curl --fail --silent $api/counts | grep -q '"id":"ci-1"'
+          curl --fail --silent $api/stops/terminal/board | grep -q '"arrivals"'
+          curl --fail --silent "$api/gtfs-rt/vehicle-positions?format=json" | grep -q '"occupancyStatus"'
+          curl --fail --silent -X POST $api/dev/reset | grep -q '"counts":0'
       - name: Logs, se falhar
         if: failure()
         run: docker compose logs --tail=150

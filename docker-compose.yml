@@ -30,6 +30,11 @@ services:
       # Vazio = dados em memória. Com a peça `db`: postgresql://app:app@db:5432/app
       DATABASE_URL: ${DATABASE_URL:-}
       DEV_ROUTES: ${DEV_ROUTES:-1}
+      COUNTER_TOKEN: ${COUNTER_TOKEN:-}
+      VEHICLE_CAPACITY: ${VEHICLE_CAPACITY:-}
+      WEATHER: ${WEATHER:-on}
+      WEATHER_LATITUDE: ${WEATHER_LATITUDE:-}
+      WEATHER_LONGITUDE: ${WEATHER_LONGITUDE:-}
     ports:
       # Só na própria máquina: de fora, a API é alcançada pelo front (/api).
       - "127.0.0.1:${API_PORT:-3000}:3000"
