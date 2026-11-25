@@ -85,7 +85,9 @@ export class CountsController {
   async add(@Body() body: unknown, @Headers("authorization") authorization?: string): Promise<CountBatchResponse> {
     requireCounter(authorization);
     const batch = valid(parseCountBatch(body));
-    if (!this.fleet.hasVehicle(batch.vehicleId)) throw new BadRequestException(`Unknown vehicle ${batch.vehicleId}.`);
+    // 404, e não 400: o contador separa "este evento está torto" (400, não adianta reenviar) de "este ônibus não
+    // está cadastrado" (404, erro de configuração: ele guarda as contagens e tenta de novo).
+    if (!this.fleet.hasVehicle(batch.vehicleId)) throw new NotFoundException(`Unknown vehicle ${batch.vehicleId}.`);
 
     const result = await this.store.add(batch.vehicleId, batch.events, await this.weather.current(), new Date(this.fleet.now()));
     const occupancy = await this.fleet.occupancyOf(batch.vehicleId);

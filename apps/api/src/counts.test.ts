@@ -129,7 +129,6 @@ test("Pedido torto responde 400", async () => {
     { vehicleId: "bus-1", events: [{ id: "e", at, boarded: 1.5, alighted: 0 }] },
     { vehicleId: "bus-1", events: [{ id: "e", at, boarded: 1, alighted: LIMITS.peoplePerEvent + 1 }] },
     { vehicleId: "bus-1", events: Array.from({ length: LIMITS.eventsPerBatch + 1 }, (_, i) => ({ id: `e${i}`, at, boarded: 1, alighted: 0 })) },
-    { vehicleId: "bus-99", events: [{ id: "e", at, boarded: 1, alighted: 0 }] },
   ];
   for (const body of bad) await assert.rejects(api.counts.add(body), BadRequestException, JSON.stringify(body).slice(0, 80));
   assert.deepEqual(await api.store.list({ limit: 10 }), []);
@@ -137,6 +136,12 @@ test("Pedido torto responde 400", async () => {
   assert.throws(() => api.counts.list(undefined, "0"), BadRequestException);
   assert.throws(() => api.counts.list(undefined, "muitos"), BadRequestException);
   await assert.rejects(api.dev.reset({ freeze: "sim" }), BadRequestException);
+});
+
+test("Ônibus não cadastrado responde 404", async () => {
+  const api = rig();
+  await assert.rejects(api.counts.add(batch("bus-99", "e1", api.iso(), 1)), NotFoundException);
+  assert.deepEqual(await api.store.list({ limit: 10 }), []);
 });
 
 test("Só o contador envia contagens", async () => {
