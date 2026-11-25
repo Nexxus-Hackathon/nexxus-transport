@@ -52,7 +52,12 @@ class Uploader(object):
                 log.error("API refused the counter token (%s). Check --token and COUNTER_TOKEN.", error.code)
             elif error.code == 404:
                 # erro de configuração, não de conteúdo: as contagens ficam na fila até alguém corrigir
-                log.error("API does not know the vehicle %s (404). Check --vehicle. Events stay in the queue.", self.vehicle_id)
+                log.error(
+                    "Not found (404): %s with vehicle %s. Check --api (it usually ends in /api) and --vehicle. "
+                    "Events stay in the queue.",
+                    self.url,
+                    self.vehicle_id,
+                )
             else:
                 log.warning("API answered %s: %s", error.code, detail)
             return RETRY

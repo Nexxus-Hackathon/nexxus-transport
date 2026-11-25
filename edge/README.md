@@ -77,7 +77,7 @@ again is always safe.
 | 200 | Marks the events as sent |
 | 400 | The content was refused. The events are sent one by one and only the refused ones are set aside (they stay in the file) |
 | 401, 403 | Wrong token. Events stay in the queue. Check `--token` or the `COUNTER_TOKEN` variable |
-| 404 | The vehicle is not registered. Events stay in the queue. Check `--vehicle` |
+| 404 | The address or the vehicle is wrong. Events stay in the queue. Check `--api` (it ends in `/api`) and `--vehicle` |
 | anything else, or no answer | Events stay in the queue and the counter tries again later |
 
 When nobody crosses the line, the counter sends an event with zero people every two minutes (`--heartbeat`), so the

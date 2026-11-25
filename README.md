@@ -122,6 +122,7 @@ The variables live in the `.env` file at the root; the commented model is `.env.
 
 - The counter has been run on a computer with a recorded video and with made-up people. It has not yet been run on the Coral Dev Board, and its accuracy at a real bus door has not been measured.
 - Positions and arrival times are simulated; only the occupancy can come from a real device.
+- The occupancy of a bus is the running sum of boardings minus alightings since the last reset, so a counting error stays until then. There is no way yet to set a single bus back to zero at the terminal.
 - The SMS is shown as text on the panel. No message is sent.
 - The weather stored with a count is the one at the moment the count reached the server. For a count that waited in the offline queue, that is later than the moment the people were counted.
 - The panel has no login.
