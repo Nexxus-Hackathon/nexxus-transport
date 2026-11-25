@@ -1,4 +1,6 @@
 export * from "./types";
 export * from "./validate";
-export { items as exampleItems } from "./fixtures/items";
-export { newestFirst } from "./mock";
+export * from "./occupancy";
+export * from "./simulation";
+export { network as exampleNetwork, simulation as exampleSimulation } from "./fixtures/network";
+export type { SimulatedBehavior } from "./fixtures/network";
