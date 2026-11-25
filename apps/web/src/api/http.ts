@@ -1,4 +1,4 @@
-import type { Health, Item } from "@app/contract";
+import type { Health, Network, StopBoard, StoredCount, VehicleOccupancy, WeatherReport } from "@app/contract";
 import type { AppApi } from "./index";
 
 const BASE = (import.meta.env.VITE_API_URL ?? "/api").replace(/\/$/, "");
@@ -27,7 +27,9 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
 /** Chamadas reais. Uma função por rota do contrato. */
 export const httpApi: AppApi = {
   getHealth: () => request<Health>("/health"),
-  getItems: () => request<Item[]>("/items"),
-  createItem: (req) => request<Item>("/items", "POST", req),
-  setItemStatus: (id, status) => request<Item>(`/items/${encodeURIComponent(id)}`, "PATCH", { status }),
+  getNetwork: () => request<Network>("/network"),
+  getVehicles: () => request<VehicleOccupancy[]>("/vehicles"),
+  getCounts: (limit) => request<StoredCount[]>(`/counts?limit=${encodeURIComponent(limit)}`),
+  getStopBoard: (stopId) => request<StopBoard>(`/stops/${encodeURIComponent(stopId)}/board`),
+  getWeather: () => request<WeatherReport>("/weather"),
 };
