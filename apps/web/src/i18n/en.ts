@@ -69,4 +69,12 @@ export const en: Texts = {
   boardUpdatedAt: (time) => `Updated at ${time}`,
   prototypeNote: "Prototype: arrival minutes are simulated.",
   backToPanel: "Operator panel",
+  nextBus: "Next bus",
+  thenBus: "Then",
+  crowdOf: (level) => `${level} of 4`,
+  onboardSeats: (onboard, seats) => `${onboard} on board, ${seats} seats`,
+  liveCountAt: (time) => `Live count at ${time}`,
+  listen: "Listen",
+  listenStop: "Stop",
+  speechArrival: (vehicle, when, level) => `${vehicle}, ${when}, ${level}.`,
 };

@@ -83,6 +83,27 @@ describe("Dois próximos ônibus com lotação", () => {
     expect(html).toContain("Protótipo: os minutos de chegada são simulados.");
   });
 
+  it("o próximo ônibus aparece em destaque, com a lotação em pessoas, em palavras e quantos estão a bordo", () => {
+    const html = render(<StopDisplay stopId="terminal" />, [[["board", "terminal"], board]]);
+    expect(html).toContain("Próximo ônibus");
+    expect(html).toContain("next--level-2");
+    expect(html.indexOf("Próximo ônibus")).toBeLessThan(html.indexOf("Ônibus 1"));
+    expect(html.indexOf("Depois")).toBeLessThan(html.indexOf("Ônibus 2"));
+    expect(html).toContain("3 de 4 · Só em pé");
+    expect(html).toContain("40 a bordo, 36 lugares sentados");
+    expect(html).toContain("1 de 4 · Com lugares");
+    expect(html.split("crowd__person--on").length - 1).toBe(4);
+    expect(html).toContain("Contagem ao vivo às");
+  });
+
+  it("sem dado recente, o destaque não mostra nível nem quantos estão a bordo", () => {
+    const stale = buildStopBoard(exampleNetwork, "terminal", [buildOccupancy(bus1, 40, "camera", NOW.toISOString(), true), occupancies[1]], 0, null, NOW);
+    const html = render(<StopDisplay stopId="terminal" />, [[["board", "terminal"], stale]]);
+    expect(html).toContain("next--stale");
+    expect(html).toContain("Sem dado recente");
+    expect(html).not.toContain("40 a bordo");
+  });
+
   it("sem resposta ainda, a tela do ponto diz que está carregando", () => {
     expect(render(<StopDisplay stopId="terminal" />)).toContain("Carregando");
   });

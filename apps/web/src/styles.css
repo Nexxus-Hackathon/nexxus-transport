@@ -190,40 +190,115 @@ ul { padding: 0; list-style: none; }
   overflow-wrap: anywhere;
 }
 
-/* Tela do ponto: letra grande e pouco texto, para ler de longe em uma tela ou no celular. */
-.app--stop { max-width: 1100px; }
+/*
+ * Tela do ponto: o próximo ônibus ocupa metade da tela, com o fundo tingido pela lotação; o seguinte e a sugestão
+ * ficam ao lado. Letra grande e pouco texto, para ler de longe em uma tela ou no celular.
+ */
+.app--stop { max-width: 1440px; }
 .stop { display: grid; gap: clamp(14px, 2.5vw, 24px); }
-.stop__name { font-size: clamp(2rem, 7vw, 4rem); line-height: 1.1; }
-.stop__route { color: var(--muted); font-size: clamp(1rem, 2.4vw, 1.5rem); }
-.stop__arrivals { display: grid; gap: clamp(10px, 2vw, 18px); margin: 0; padding: 0; list-style: none; }
-.stop__foot { display: flex; flex-wrap: wrap; gap: 4px 20px; color: var(--muted); font-size: 0.9rem; }
-
-.arrival {
+.stop__grid {
   display: grid;
-  grid-template-columns: minmax(4.5em, auto) 1fr;
-  gap: clamp(14px, 3vw, 32px);
-  align-items: center;
-  padding: clamp(14px, 2.5vw, 26px);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: 18px;
 }
-.arrival__when { font-size: clamp(2rem, 8vw, 4.5rem); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.arrival__what { display: grid; gap: 8px; }
-.arrival__vehicle { font-size: clamp(1.1rem, 2.8vw, 1.7rem); font-weight: 600; }
-.arrival__source { color: var(--muted); font-weight: 400; }
+.stop__side { display: flex; flex-direction: column; gap: clamp(20px, 3vw, 36px); padding: clamp(20px, 4vw, 56px); }
+.stop__head { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.stop__name { font-size: clamp(1.6rem, 3.6vw, 2.6rem); line-height: 1.1; letter-spacing: -0.02em; }
+.stop__clock { font-size: clamp(1.6rem, 3.6vw, 2.6rem); color: var(--muted); font-variant-numeric: tabular-nums; }
+.stop__route { grid-column: 1 / -1; color: var(--muted); font-size: clamp(0.95rem, 1.6vw, 1.15rem); }
+.stop__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  padding: 14px clamp(16px, 3vw, 28px);
+  background: var(--text);
+  color: var(--bg);
+  border-radius: 14px;
+  font-size: 0.95rem;
+}
+
+/* O tempo até chegar: número grande, unidade menor ao lado. */
+.eta { font-weight: 700; line-height: 0.9; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.eta small { font-size: 0.32em; font-weight: 400; letter-spacing: 0; margin-left: 0.15em; color: var(--muted); }
+.eta--now { letter-spacing: -0.02em; }
+
+/* Destaque do próximo ônibus. O fundo leva um pouco da cor do nível; o texto continua dizendo o nível. */
+.next { --tint: var(--muted); display: flex; flex-direction: column; gap: clamp(10px, 1.6vw, 18px); padding: clamp(20px, 4vw, 56px); background: color-mix(in srgb, var(--tint) 12%, var(--surface)); }
+.next--level-0 { --tint: var(--level-0); }
+.next--level-1 { --tint: var(--level-1); }
+.next--level-2 { --tint: var(--level-2); }
+.next--level-3 { --tint: var(--level-3); }
+.next--empty { justify-content: center; }
+.next__kicker { font-weight: 600; font-size: clamp(1rem, 1.8vw, 1.3rem); color: color-mix(in srgb, var(--tint) 70%, var(--text)); }
+.next__eta { margin-top: auto; font-size: clamp(5rem, 15vw, 13rem); }
+.next__eta .eta--now { font-size: 0.45em; }
+.next__vehicle { font-size: clamp(1.5rem, 3.4vw, 2.6rem); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
+.next__vehicle span { font-weight: 400; color: var(--muted); }
+.next__source { margin-top: 4px; }
+
+/* O ônibus seguinte. */
+.later { display: grid; gap: 12px; }
+.later__kicker { font-weight: 600; color: var(--muted); }
+.later__row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.later__vehicle { font-size: clamp(1.4rem, 2.8vw, 2.2rem); font-weight: 600; letter-spacing: -0.02em; }
+.later .eta { font-size: clamp(2.6rem, 6vw, 5rem); }
+
+/* Lotação em quatro pessoas, com o nível escrito ao lado. */
+.crowd { display: flex; align-items: center; gap: 14px; color: var(--muted); }
+.crowd--level-0 { color: var(--level-0); }
+.crowd--level-1 { color: var(--level-1); }
+.crowd--level-2 { color: var(--level-2); }
+.crowd--level-3 { color: var(--level-3); }
+.crowd__people { display: flex; gap: 3px; flex: none; }
+.crowd__person { width: 14px; height: 28px; fill: var(--line); }
+.crowd__person--on { fill: currentColor; }
+.crowd--stale .crowd__person { fill: none; stroke: var(--muted); stroke-dasharray: 2 2; }
+.crowd__text { display: grid; }
+.crowd__label { font-weight: 700; font-size: clamp(1.05rem, 1.8vw, 1.35rem); }
+.crowd__detail { color: var(--text); font-size: clamp(0.9rem, 1.4vw, 1.05rem); }
+.crowd--large { gap: 20px; }
+.crowd--large .crowd__person { width: clamp(20px, 2.4vw, 32px); height: clamp(40px, 4.8vw, 64px); }
+.crowd--large .crowd__label { font-size: clamp(1.5rem, 3vw, 2.4rem); }
+.crowd--large .crowd__detail { font-size: clamp(1rem, 1.8vw, 1.4rem); }
+
+.source { display: inline-block; padding: 6px 12px; border-radius: 8px; background: var(--surface); color: var(--text); font-size: 0.95rem; }
+.source--sim { color: var(--muted); border: 1px dashed var(--muted); background: transparent; }
 
 .advice {
-  padding: clamp(12px, 2.2vw, 22px);
-  border: 2px solid currentColor;
-  border-radius: var(--radius);
-  font-size: clamp(1.15rem, 3.2vw, 2rem);
+  margin-top: auto;
+  padding: clamp(14px, 2.2vw, 24px);
+  border-radius: 14px;
+  font-size: clamp(1.1rem, 2.2vw, 1.6rem);
   font-weight: 600;
   line-height: 1.3;
 }
-.advice--wait { color: var(--level-2); }
-.advice--board { color: var(--level-0); }
+.advice--wait { background: color-mix(in srgb, var(--level-0) 12%, var(--surface)); color: var(--text); }
+.advice--board { background: color-mix(in srgb, var(--level-0) 12%, var(--surface)); color: var(--text); }
 
-@media (max-width: 520px) {
-  .arrival { grid-template-columns: 1fr; }
+/* Ouvir: botão grande o bastante para tocar com facilidade. */
+.listen {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 2px solid currentColor;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.listen svg { width: 24px; height: 24px; fill: currentColor; }
+.listen[aria-pressed="true"] { background: var(--bg); color: var(--text); }
+.listen:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.stop__foot .weather { color: inherit; }
+
+@media (max-width: 760px) {
+  .stop__grid { grid-template-columns: 1fr; }
 }

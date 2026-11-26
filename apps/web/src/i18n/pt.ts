@@ -69,6 +69,14 @@ export const pt = {
   boardUpdatedAt: (time: string) => `Atualizado às ${time}`,
   prototypeNote: "Protótipo: os minutos de chegada são simulados.",
   backToPanel: "Painel da operadora",
+  nextBus: "Próximo ônibus",
+  thenBus: "Depois",
+  crowdOf: (level: number) => `${level} de 4`,
+  onboardSeats: (onboard: number, seats: number) => `${onboard} a bordo, ${seats} lugares sentados`,
+  liveCountAt: (time: string) => `Contagem ao vivo às ${time}`,
+  listen: "Ouvir",
+  listenStop: "Parar",
+  speechArrival: (vehicle: string, when: string, level: string) => `${vehicle}, ${when}, ${level}.`,
 };
 
 export type Texts = typeof pt;
