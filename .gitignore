@@ -23,3 +23,11 @@ __pycache__/
 
 # Material do time: outro repositório (privado), clonado aqui dentro. Nunca entra neste.
 interno/
+
+# Contador a bordo: a fila local, os modelos e vídeos baixados e a imagem de calibração ficam fora do repositório.
+*.db
+*.db-wal
+*.db-shm
+edge/models/
+preview.jpg
+preview.tmp.jpg

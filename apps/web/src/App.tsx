@@ -1,8 +1,12 @@
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Lang } from "@app/contract";
 import { API_MODE, api } from "./api";
-import { ItemsPanel } from "./components/ItemsPanel";
+import { OperatorPanel } from "./components/OperatorPanel";
+import { StopDisplay } from "./components/StopDisplay";
 import { useI18n } from "./i18n";
+import { hashFor, parseHash } from "./lib/route";
+import type { Screen } from "./lib/route";
 
 const LANGS: Lang[] = ["pt", "en"];
 
@@ -21,15 +25,31 @@ function StatusBadge() {
   );
 }
 
+/** A tela aberta, lida do endereço da página. Trocar o endereço troca a tela, sem recarregar. */
+function useScreen(): Screen {
+  const [screen, setScreen] = useState<Screen>(() => parseHash(window.location.hash));
+  useEffect(() => {
+    const onChange = () => setScreen(parseHash(window.location.hash));
+    window.addEventListener("hashchange", onChange);
+    return () => window.removeEventListener("hashchange", onChange);
+  }, []);
+  return screen;
+}
+
 export function App() {
   const { t, lang, setLang } = useI18n();
+  const screen = useScreen();
 
   return (
-    <div className="app">
+    <div className={`app${screen.name === "stop" ? " app--stop" : ""}`}>
       <header className="app__header">
         <div>
           <h1 className="app__title">{t.appName}</h1>
-          <p className="app__tagline">{t.tagline}</p>
+          {screen.name === "panel" ? (
+            <p className="app__tagline">{t.tagline}</p>
+          ) : (
+            <p className="app__tagline"><a className="link" href={hashFor({ name: "panel" })}>{t.backToPanel}</a></p>
+          )}
         </div>
         <div className="app__tools">
           <StatusBadge />
@@ -50,7 +70,7 @@ export function App() {
       </header>
 
       <main className="app__main">
-        <ItemsPanel />
+        {screen.name === "stop" ? <StopDisplay key={screen.stopId} stopId={screen.stopId} /> : <OperatorPanel />}
       </main>
     </div>
   );

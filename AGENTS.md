@@ -1,6 +1,6 @@
-# [PREENCHER: nome do projeto]
+# Lotação dos ônibus (nome provisório)
 
-[PREENCHER: o que a aplicação faz, em duas frases.]
+Mostra, no ponto e antes do embarque, quão cheios estão os próximos ônibus. A contagem é feita dentro do ônibus por um contador com câmera que envia só números, nunca imagens; a API guarda as contagens e as publica na tela do ponto, no painel da operadora e em um feed GTFS-Realtime.
 
 Este repositório é público. Aqui fica só o que descreve o projeto e ensina a trabalhar no código. Pendências, quem faz o quê, prazos, pitch e anotações do time ficam na pasta `interno/`, que é outro repositório (privado) e não é versionada aqui: ver Material do time.
 
@@ -24,14 +24,25 @@ O banco é opcional e liga no `.env`: `db` em `COMPOSE_PROFILES` e o endereço e
 
 Quem tiver Node 22+ também pode rodar direto: `npm install`, depois `npm run dev` (front e API), `npm run dev:mock` (só o front, com dados de exemplo), `npm run typecheck`, `npm test`.
 
+O contador a bordo é Python e roda fora do Docker, na placa ou em qualquer computador:
+
+```bash
+python3 -m unittest discover -s edge -t edge                                              # testes do contador
+cd edge && python3 -m counter --source synthetic --api http://localhost:3000/api          # pessoas inventadas, sem câmera
+```
+
+As telas ficam em `#/painel` (operadora) e `#/ponto/<id do ponto>` (tela do ponto, por exemplo `#/ponto/terminal`). `POST /api/dev/reset` zera as contagens e recomeça o relógio da demo.
+
 Antes de dizer que uma mudança está pronta: conferir tipos, rodar os testes e abrir a tela para ver.
 
 ## Estrutura
 
 ```
-packages/contract   Formato dos dados (types.ts), validação dos pedidos (validate.ts) e dados de exemplo (fixtures/)
-apps/api            NestJS. Responde no formato do contrato. Dados em memória ou no PostgreSQL (items.store.ts)
-apps/web            React + Vite + TypeScript. O front
+packages/contract   Formato dos dados (types.ts), validação dos pedidos (validate.ts), regras de lotação (occupancy.ts),
+                    simulação da demo (simulation.ts) e a linha de exemplo (fixtures/)
+apps/api            NestJS. Responde no formato do contrato. Contagens em memória ou no PostgreSQL (counts.store.ts)
+apps/web            React + Vite + TypeScript. O front: painel da operadora e tela do ponto
+edge/               Contador a bordo, em Python: detector, rastreador, linha de contagem, fila em disco e envio. Ver edge/README.md
 deploy/vm/          Caddyfile e script de deploy da máquina que serve a demo pública. Ver docs/DEPLOY.md
 docs/               Deploy, capturas de tela do README e o modelo de README do projeto
 .agents/skills/     Skills do time no formato SKILL.md, lidas por Codex, Antigravity e outros agentes
@@ -44,7 +55,8 @@ Dentro de `apps/web/src`:
 
 - `api/` é o único lugar que busca dados. `index.ts` escolhe entre `mock.ts` (exemplo no navegador) e `http.ts` (API).
 - `i18n/` tem os textos da interface: `pt.ts` (forma de referência) e `en.ts`. `useI18n()` devolve os textos (`t`), o idioma e como trocá-lo.
-- `components/` tem as telas. `ItemsPanel.tsx` é o exemplo do caminho completo de um dado.
+- `components/` tem as telas: `OperatorPanel.tsx` (painel) e `StopDisplay.tsx` (tela do ponto). `OccupancyBar.tsx` é como a lotação aparece em todas elas: texto, barra de quatro segmentos e cor.
+- `lib/route.ts` decide a tela pelo endereço (`#/painel`, `#/ponto/<id>`).
 - `lib/` tem as funções puras (formatação, cálculo), cada uma com teste.
 
 ## Dado novo, do contrato à tela
@@ -70,7 +82,7 @@ Funcionalidade nova, ou mudança no que a tela mostra ou no contrato, começa po
 O time guarda pendências, notas do evento e o roteiro da demo no repositório privado `hackathons-interno`, clonado na pasta `interno/` (ignorada pelo git daqui). Quem é do time clona uma vez, de dentro desta pasta:
 
 ```bash
-git clone https://github.com/Gabrielhyds/hackathons-interno.git interno
+git clone https://github.com/Nexxus-Hackathon/hackathons-interno.git interno
 ```
 
 - Se `interno/` existir, leia o `AGENTS.md` de lá antes de começar: ele diz onde estão as pendências e as notas do evento em andamento.
@@ -96,6 +108,9 @@ Quem avalia o projeto lê o código, os documentos, os commits, os pull requests
 - Dados do servidor via TanStack Query (`useQuery`, `useMutation`). Estado de tela com `useState`.
 - CSS puro em `styles.css`, classes no estilo `bloco__elemento--variação`, cores e medidas nas variáveis do topo. Não adicionar biblioteca de componentes sem combinar com o time.
 - Função pura nova em `lib/` ganha teste em `*.test.ts`. Rota nova ganha teste em `apps/api/src/*.test.ts`.
+- A lotação nunca aparece só como cor: sempre com o texto do nível.
+- O contador (`edge/`) precisa rodar no Python 3.7 da placa: nada de sintaxe mais nova (o CI confere com o `vermin`). Fora de `detector.py` e `sources.py`, só a biblioteca padrão. Os testes são `unittest`, com o nome do cenário na primeira linha da docstring.
+- Imagem nunca sai do contador nem é gravada, a não ser o quadro de calibração (`--preview`), que fica no aparelho e vem desligado.
 - Teste do CI roda em segundos, sem rede, banco nem navegador. O CI de PR leva cerca de um minuto e precisa continuar assim; o que for lento fica fora dele (como `docker.yml`, que só roda quando a infra muda).
 - Toda dependência de fora (API de terceiros, modelo de IA) tem tempo máximo e uma resposta reserva.
 - Commits pequenos, mensagem em português dizendo o que mudou. O trabalho entra por branch e pull request; ninguém empurra direto na `main`.
@@ -109,5 +124,8 @@ Quem avalia o projeto lê o código, os documentos, os commits, os pull requests
 - Variáveis `VITE_*` entram no JavaScript na hora do build: mudou uma, é preciso `--build`.
 - O Docker de desenvolvimento guarda `node_modules` num volume. Mudou dependência e algo ficou estranho: `docker compose -f docker-compose.dev.yml down -v` e suba de novo.
 - Sem `DATABASE_URL`, os dados ficam em memória e somem quando a API reinicia (em desenvolvimento, a cada arquivo da API salvo).
-- A tabela do banco é criada pela própria API ao subir (`items.store.ts`). Mudou uma coluna, a tabela antiga não muda sozinha: em desenvolvimento, `down -v` apaga o banco; na máquina da demo, altere a tabela à mão.
+- A tabela do banco é criada pela própria API ao subir (`counts.store.ts`). Mudou uma coluna, a tabela antiga não muda sozinha: em desenvolvimento, `down -v` apaga o banco; na máquina da demo, altere a tabela à mão.
+- A linha, os pontos e os dois ônibus são de exemplo e moram em `packages/contract/src/fixtures/network.ts`. Posição e minutos até o ponto vêm da simulação do contrato; só a lotação pode vir de um contador de verdade. Ônibus sem contagem recente aparece com lotação simulada e marcado como tal.
+- A lotação de um ônibus é a soma das contagens recebidas, sem deixar o total ficar negativo. Evento com `id` repetido é ignorado, então o contador pode reenviar à vontade.
+- `VEHICLE_CAPACITY` troca lugares e capacidade de um ônibus sem mexer no código: serve para a demo com poucas pessoas passando por uma porta.
 - Na máquina da demo só o front é publicado para fora. A API (`127.0.0.1:3000`) só responde na própria máquina; o banco não publica porta.

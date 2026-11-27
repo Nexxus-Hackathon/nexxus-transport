@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exampleItems } from "@app/contract";
-import { countOpen, formatDateTime } from "./format";
+import { formatDateTime, formatNumber, formatTime } from "./format";
 import { initialLang } from "./lang";
 
 describe("formatDateTime", () => {
@@ -14,10 +13,24 @@ describe("formatDateTime", () => {
   });
 });
 
-describe("countOpen", () => {
-  it("conta os itens em aberto", () => {
-    expect(countOpen(exampleItems)).toEqual({ open: 2, total: 3 });
-    expect(countOpen([])).toEqual({ open: 0, total: 0 });
+describe("formatTime", () => {
+  it("escreve a hora do dia no fuso pedido, com segundos quando pedido", () => {
+    expect(formatTime("2026-12-03T21:05:09.000Z", "pt", { timeZone: "America/Sao_Paulo" })).toBe("18:05");
+    expect(formatTime("2026-12-03T21:05:09.000Z", "pt", { timeZone: "America/Sao_Paulo", seconds: true })).toBe("18:05:09");
+    expect(formatTime("2026-12-03T21:05:09.000Z", "en", { timeZone: "UTC" })).toBe("21:05");
+  });
+
+  it("hora inválida vira texto vazio", () => {
+    expect(formatTime("agora", "pt")).toBe("");
+  });
+});
+
+describe("formatNumber", () => {
+  it("usa vírgula em português e ponto em inglês, com no máximo uma casa", () => {
+    expect(formatNumber(24.3, "pt")).toBe("24,3");
+    expect(formatNumber(24.3, "en")).toBe("24.3");
+    expect(formatNumber(24, "pt")).toBe("24");
+    expect(formatNumber(0.449, "en")).toBe("0.4");
   });
 });
 
