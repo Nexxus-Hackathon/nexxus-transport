@@ -79,6 +79,7 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(self.uploader().flush(again), OK)
         self.assertEqual(self.api.events(), [event(1, boarded=4)])
         self.store = EventStore(self.path)
+        self.addCleanup(self.store.close)
 
     def test_lost_answer_resends_with_the_same_id(self):
         """Resposta perdida: o reenvio leva o mesmo id, para a API não contar duas vezes"""
