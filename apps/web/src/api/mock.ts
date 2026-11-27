@@ -4,7 +4,8 @@ import type { AppApi } from "./index";
 
 /**
  * EXEMPLO DENTRO DO NAVEGADOR. Responde no formato do contrato sem API nenhuma: dá para fazer a tela inteira
- * antes de a API existir, e a tela continua abrindo se a API cair. Os dois ônibus andam pela simulação do
+ * antes de a API existir. Vale só quando o front é gerado com VITE_API_MODE=mock: com a API, se ela cair, a tela
+ * não volta para este exemplo. Os dois ônibus andam pela simulação do
  * contrato, contada desde que a página abriu; não há contador, então nenhuma contagem aparece.
  */
 const openedAt = Date.now();

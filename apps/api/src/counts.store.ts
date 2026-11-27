@@ -148,15 +148,29 @@ export class PgCountsStore implements CountsStore {
     await this.pool.end();
   }
 
+  /** Lotação já somada; vale até a próxima contagem nova ou o próximo reset. Uma API só por banco, como na demo. */
+  private cachedStates: Promise<Map<string, VehicleState>> | null = null;
+
   async add(vehicleId: string, events: CountEvent[], weather: WeatherNow | null, receivedAt: Date) {
-    let accepted = 0;
-    for (const event of events) {
-      const res = await this.pool.query(
-        `INSERT INTO counts (${COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (vehicle_id, id) DO NOTHING`,
-        [vehicleId, event.id, event.at, event.boarded, event.alighted, receivedAt.toISOString(), weather ? JSON.stringify(weather) : null],
-      );
-      accepted += res.rowCount ?? 0;
-    }
+    if (events.length === 0) return { accepted: 0, duplicates: 0 };
+    // um pedido só para o lote inteiro: entra tudo ou nada, e o que já existia é ignorado
+    const res = await this.pool.query(
+      `INSERT INTO counts (${COLUMNS})
+       SELECT $1, e.id, e.at, e.boarded, e.alighted, $2, $3::jsonb
+       FROM unnest($4::text[], $5::timestamptz[], $6::integer[], $7::integer[]) AS e(id, at, boarded, alighted)
+       ON CONFLICT (vehicle_id, id) DO NOTHING`,
+      [
+        vehicleId,
+        receivedAt.toISOString(),
+        weather ? JSON.stringify(weather) : null,
+        events.map((event) => event.id),
+        events.map((event) => event.at),
+        events.map((event) => event.boarded),
+        events.map((event) => event.alighted),
+      ],
+    );
+    const accepted = res.rowCount ?? 0;
+    if (accepted > 0) this.cachedStates = null;
     return { accepted, duplicates: events.length - accepted };
   }
 
@@ -168,13 +182,22 @@ export class PgCountsStore implements CountsStore {
   }
 
   async states(): Promise<Map<string, VehicleState>> {
-    // A soma sem negativo depende da ordem, então é feita aqui e não no banco. Para o volume de uma demo, basta.
-    const { rows } = await this.pool.query<Row>(`SELECT ${COLUMNS} FROM counts`);
-    return foldStates(rows.map(fromRow));
+    // A soma sem negativo depende da ordem, então é feita aqui e não no banco. A tabela inteira só é lida de novo
+    // quando entra contagem nova: as telas e o feed, que leem a toda hora, usam a soma guardada.
+    this.cachedStates ??= this.pool
+      .query<Row>(`SELECT ${COLUMNS} FROM counts`)
+      .then(({ rows }) => foldStates(rows.map(fromRow)))
+      .catch((e: unknown) => {
+        this.cachedStates = null;
+        throw e;
+      });
+    return this.cachedStates;
   }
 
   async reset(): Promise<void> {
+    this.cachedStates = null;
     await this.pool.query("DELETE FROM counts");
+    this.cachedStates = null;
   }
 }
 

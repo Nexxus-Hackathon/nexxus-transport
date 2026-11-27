@@ -17,6 +17,9 @@ OK = "ok"
 RETRY = "retry"
 INVALID = "invalid"
 
+# o máximo de eventos que a API aceita num lote (LIMITS.eventsPerBatch em packages/contract/src/validate.ts)
+MAX_BATCH = 500
+
 
 class Uploader(object):
     """Envia os eventos pendentes para POST <api>/counts, em lotes.
@@ -30,7 +33,7 @@ class Uploader(object):
         self.vehicle_id = vehicle_id
         self.token = token
         self.timeout = timeout
-        self.batch_size = batch_size
+        self.batch_size = max(1, min(batch_size, MAX_BATCH))
 
     def post(self, events: List[Dict[str, object]]) -> str:
         """Envia um lote. Devolve OK, RETRY (tentar mais tarde) ou INVALID (a API recusou o conteúdo)."""

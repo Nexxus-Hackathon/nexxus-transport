@@ -34,6 +34,8 @@ async function roteiro(store: CountsStore): Promise<void> {
 
   await store.reset();
   assert.deepEqual(await store.list({ limit: 10 }), []);
+  // a soma guardada não sobrevive ao reset
+  assert.equal((await store.states()).size, 0);
 }
 
 test("memória: gravar, recusar reenvio, listar, somar e zerar", () => roteiro(new MemoryCountsStore()));

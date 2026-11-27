@@ -9,7 +9,7 @@ import unittest
 
 from counter.__main__ import main
 from counter.store import PENDING, REJECTED, SENT, EventStore
-from counter.uploader import INVALID, OK, RETRY, UploadLoop, Uploader
+from counter.uploader import INVALID, MAX_BATCH, OK, RETRY, UploadLoop, Uploader
 
 from .helpers import FakeApi
 
@@ -131,6 +131,10 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(self.uploader(token="segredo-do-contador").flush(self.store), OK)
         self.assertEqual(self.api.headers[-1]["authorization"], "Bearer segredo-do-contador")
         self.assertEqual(self.store.count(SENT), 1)
+
+    def test_lote_maior_que_o_limite_da_api_e_cortado(self) -> None:
+        self.assertEqual(Uploader(self.api.url, "bus-1", batch_size=5000).batch_size, MAX_BATCH)
+        self.assertEqual(Uploader(self.api.url, "bus-1", batch_size=0).batch_size, 1)
 
     def test_big_queue_goes_out_in_batches(self):
         """Fila grande sai em lotes"""
