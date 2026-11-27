@@ -82,7 +82,7 @@ Funcionalidade nova, ou mudança no que a tela mostra ou no contrato, começa po
 O time guarda pendências, notas do evento e o roteiro da demo no repositório privado `hackathons-interno`, clonado na pasta `interno/` (ignorada pelo git daqui). Quem é do time clona uma vez, de dentro desta pasta:
 
 ```bash
-git clone https://github.com/Gabrielhyds/hackathons-interno.git interno
+git clone https://github.com/Nexxus-Hackathon/hackathons-interno.git interno
 ```
 
 - Se `interno/` existir, leia o `AGENTS.md` de lá antes de começar: ele diz onde estão as pendências e as notas do evento em andamento.
