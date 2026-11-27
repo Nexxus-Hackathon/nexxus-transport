@@ -1,0 +1,25 @@
+node_modules
+dist
+*.tsbuildinfo
+.cache
+
+# Segredos ficam só no .env da raiz. Os arquivos .env.<modo> do front (apps/web/.env.http) não têm segredo e são versionados.
+.env
+.env.local
+.env.*.local
+
+# Chaves de máquina e certificados. A chave SSH da máquina da demo fica em ~/.ssh, nunca na pasta do projeto.
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+.DS_Store
+
+# Material do time: outro repositório (privado), clonado aqui dentro. Nunca entra neste.
+interno/

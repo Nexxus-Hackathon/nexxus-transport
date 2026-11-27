@@ -1,0 +1,57 @@
+name: Docker
+
+# Sobe tudo pelo docker-compose.yml, com o banco, e confere pelo front. É o teste mais lento do repositório,
+# então só roda quando muda algo que ele confere (Dockerfiles, compose, nginx, dependências, acesso ao banco)
+# ou à mão: Actions > Docker > Run workflow.
+on:
+  pull_request:
+    paths:
+      - "**/Dockerfile"
+      - "docker-compose*.yml"
+      - ".dockerignore"
+      - "apps/web/nginx.conf"
+      - "package.json"
+      - "package-lock.json"
+      - "apps/*/package.json"
+      - "packages/*/package.json"
+      - "apps/api/src/items.store.ts"
+      - ".github/workflows/docker.yml"
+  workflow_dispatch: {}
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  up:
+    name: Sobe tudo no Docker e confere
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      COMPOSE_PROFILES: db
+      DATABASE_URL: postgresql://app:app@db:5432/app
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build
+      - name: Espera a API e confere pelo front
+        run: |
+          for attempt in $(seq 1 40); do
+            if health="$(curl --fail --silent --max-time 5 http://localhost:8080/api/health)"; then break; fi
+            sleep 3
+          done
+          echo "health: ${health:-sem resposta}"
+          test "$health" = '{"ok":true,"data":"postgres"}'
+          curl --fail --silent http://localhost:8080/ | grep -q '<div id="root">'
+      - name: Cria, marca e lista um item no banco
+        run: |
+          api=http://localhost:8080/api
+          id="$(curl --fail --silent -X POST -H 'Content-Type: application/json' -d '{"title":"Criado pelo CI"}' $api/items | sed -E 's/.*"id":"([^"]+)".*/\1/')"
+          curl --fail --silent -X PATCH -H 'Content-Type: application/json' -d '{"status":"done"}' "$api/items/$id" | grep -q '"status":"done"'
+          curl --fail --silent $api/items | grep -q '"title":"Criado pelo CI"'
+          curl --fail --silent -X POST $api/dev/reset | grep -q '"items":3'
+      - name: Logs, se falhar
+        if: failure()
+        run: docker compose logs --tail=150

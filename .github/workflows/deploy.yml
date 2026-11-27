@@ -1,0 +1,48 @@
+name: Deploy
+
+# Sobe o repositório na máquina da demo por SSH (ver docs/DEPLOY.md).
+#
+# Manual: Actions > Deploy > Run workflow, escolhendo a branch (main, ou outra para testar antes do merge).
+# Automático a cada push na main: crie a variável do repositório AUTO_DEPLOY com o valor true
+# (Settings > Secrets and variables > Actions > Variables). Sem ela, push na main não faz deploy.
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch que sobe na máquina da demo
+        default: main
+        required: true
+  push:
+    branches: [main]
+
+# Um deploy por vez; o seguinte espera o anterior terminar.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Atualiza e sobe na máquina da demo
+    if: github.event_name == 'workflow_dispatch' || vars.AUTO_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Deploy por SSH
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          BRANCH: ${{ inputs.branch || 'main' }}
+          APP_DIR: ${{ vars.DEPLOY_DIR || 'app' }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          command_timeout: 15m
+          envs: BRANCH,APP_DIR
+          script: |
+            set -euo pipefail
+            cd "$APP_DIR"
+            bash deploy/vm/deploy.sh "$BRANCH"

@@ -1,0 +1,62 @@
+# Sobe tudo com um comando, sem precisar de Node na máquina:
+#
+#   docker compose up -d --build
+#
+# Front em http://localhost:8080 · API em http://localhost:3000/api
+# É este arquivo que a máquina da demo usa (deploy/vm). Para desenvolver com recarga automática: docker-compose.dev.yml.
+#
+# O banco é uma peça opcional, ligada por COMPOSE_PROFILES no .env (ver .env.example).
+services:
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        # http = usa a API · mock = dados de exemplo dentro do navegador
+        VITE_API_MODE: ${VITE_API_MODE:-http}
+        # /api passa pelo nginx até o serviço `api`. Para outra API, use a URL completa.
+        VITE_API_URL: ${VITE_API_URL:-/api}
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      # Vazio = dados em memória. Com a peça `db`: postgresql://app:app@db:5432/app
+      DATABASE_URL: ${DATABASE_URL:-}
+      DEV_ROUTES: ${DEV_ROUTES:-1}
+    ports:
+      # Só na própria máquina: de fora, a API é alcançada pelo front (/api).
+      - "127.0.0.1:${API_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 40s
+    restart: unless-stopped
+
+  # PostgreSQL. A porta não é publicada: só os outros serviços o alcançam. A API espera o banco aceitar conexão.
+  db:
+    profiles: ["db"]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
+      POSTGRES_DB: ${POSTGRES_DB:-app}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  pgdata:

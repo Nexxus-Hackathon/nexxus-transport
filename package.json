@@ -1,0 +1,20 @@
+{
+  "name": "hackathon-app",
+  "private": true,
+  "license": "MIT",
+  "version": "0.1.0",
+  "description": "Template de hackathon: contrato compartilhado, API NestJS e front React.",
+  "workspaces": ["packages/*", "apps/*"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "npm run build -w @app/contract && concurrently -n api,web -c gray,cyan \"npm run dev -w @app/api\" \"npm run dev:http -w @app/web\"",
+    "dev:mock": "npm run dev -w @app/web",
+    "build": "npm run build -w @app/contract && npm run build -w @app/api && npm run build -w @app/web",
+    "typecheck": "npm run build -w @app/contract && npm run typecheck -w @app/api && npm run typecheck -w @app/web",
+    "test": "npm run build -w @app/contract && npm run test -w @app/api && npm run test -w @app/web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.1",
+    "typescript": "^5.6.3"
+  }
+}

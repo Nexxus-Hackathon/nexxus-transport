@@ -1,0 +1,48 @@
+# Desenvolvimento com recarga automática, só com Docker:
+#
+#   docker compose -f docker-compose.dev.yml up
+#
+# Front em http://localhost:5173 · API em http://localhost:3000/api
+# Salvou um arquivo, a tela atualiza sozinha.
+#
+# Rodar testes e conferir tipos pelo mesmo container:
+#   docker compose -f docker-compose.dev.yml run --rm dev npm test
+#   docker compose -f docker-compose.dev.yml run --rm dev npm run typecheck
+#
+# O banco é uma peça opcional, ligada por COMPOSE_PROFILES no .env (ver .env.example).
+# Este arquivo é só para a máquina de quem desenvolve: a da demo usa docker-compose.yml.
+services:
+  dev:
+    image: node:22-alpine
+    working_dir: /repo
+    command: sh -c "npm install && npm run dev"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      DEV_ROUTES: ${DEV_ROUTES:-1}
+      VITE_POLL: "1"
+      TSC_WATCHFILE: DynamicPriorityPolling
+    volumes:
+      - .:/repo
+      # node_modules fica num volume: os pacotes instalados dentro do container (Linux) não se misturam com os da
+      # máquina. Mudou dependência e algo ficou estranho: `docker compose -f docker-compose.dev.yml down -v`.
+      - node_modules:/repo/node_modules
+    ports:
+      - "5173:5173"
+      - "3000:3000"
+
+  db:
+    profiles: ["db"]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
+      POSTGRES_DB: ${POSTGRES_DB:-app}
+    volumes:
+      - pgdata_dev:/var/lib/postgresql/data
+    ports:
+      # Para abrir o banco com psql, DBeaver ou outra ferramenta da sua máquina. Só em desenvolvimento.
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+
+volumes:
+  node_modules:
+  pgdata_dev:

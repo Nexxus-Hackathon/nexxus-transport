@@ -1,0 +1,56 @@
+name: CI
+
+# Só o que é rápido roda em todo PR: tipos, testes e build, em cerca de um minuto.
+# O que sobe o Docker fica em docker.yml e só roda quando a infra muda.
+# Teste novo que demore (rede, banco, navegador) não entra aqui: no hackathon, PR parado esperando CI é tempo perdido.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Push novo na mesma branch cancela a execução anterior.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Tipos, testes e build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Nada interno no repositório
+        # Este repositório é público. O material do time mora em outro repositório, clonado em interno/ e
+        # ignorado pelo git daqui: se um desses arquivos aparecer versionado, alguém o adicionou à força.
+        run: |
+          found="$(git ls-files | grep -iE '(^|/)interno/|^specs/|(^|/)(PITCH|PLAYBOOK|proximos-passos|notas|licoes|entrega)\.md$' || true)"
+          if [ -n "$found" ]; then
+            echo "Arquivo interno versionado no repositório público:"
+            echo "$found"
+            exit 1
+          fi
+      - name: Skills visíveis para todos os agentes
+        # As skills moram em .agents/skills/ (Codex, Antigravity e outros). O Claude Code só procura em .claude/skills/,
+        # então cada skill tem lá uma entrada com o mesmo nome e a mesma description, que aponta para a original.
+        run: |
+          for f in .agents/skills/*/SKILL.md; do
+            [ -e "$f" ] || continue
+            n="$(basename "$(dirname "$f")")"
+            c=".claude/skills/$n/SKILL.md"
+            if [ ! -f "$c" ] || [ "$(grep -m1 '^description:' "$f")" != "$(grep -m1 '^description:' "$c")" ]; then
+              echo "A skill $n precisa de $c com a mesma description de $f"
+              exit 1
+            fi
+          done
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
