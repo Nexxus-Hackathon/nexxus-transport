@@ -150,7 +150,8 @@ export class GtfsRealtimeController {
 
 /**
  * ROTAS DE DEMO. Deixam o ambiente no estado em que o roteiro da apresentação começa, com um pedido só.
- * DEV_ROUTES=0 desliga (respondem 404).
+ * DEV_ROUTES=0 desliga (respondem 404). Com COUNTER_TOKEN definido, pedem a mesma senha do contador, para quem
+ * visita a demo pública não conseguir apagar as contagens.
  */
 @Controller("dev")
 export class DevController {
@@ -169,8 +170,9 @@ export class DevController {
    */
   @Post("reset")
   @HttpCode(200)
-  async reset(@Body() body?: unknown): Promise<ResetResponse> {
+  async reset(@Body() body?: unknown, @Headers("authorization") authorization?: string): Promise<ResetResponse> {
     this.guard();
+    requireCounter(authorization);
     const { freeze } = valid(parseReset(body));
     await this.store.reset();
     this.fleet.clock.reset(freeze === true);

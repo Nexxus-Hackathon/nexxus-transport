@@ -241,3 +241,13 @@ test("Estado inicial da demo a um comando", async () => {
   process.env.DEV_ROUTES = "0";
   await assert.rejects(api.dev.reset(), NotFoundException);
 });
+
+test("Com senha do contador definida, só quem tem a senha zera a demo", async () => {
+  const api = rig();
+  await api.counts.add(batch("bus-1", "e1", api.iso(), 9));
+  process.env.COUNTER_TOKEN = "segredo-do-contador";
+  await assert.rejects(api.dev.reset(undefined), UnauthorizedException);
+  await assert.rejects(api.dev.reset(undefined, "Bearer outra-coisa-qualquer"), UnauthorizedException);
+  assert.equal((await api.store.list({ limit: 10 })).length, 1);
+  assert.deepEqual(await api.dev.reset(undefined, "Bearer segredo-do-contador"), { counts: 0, clock: "running" });
+});

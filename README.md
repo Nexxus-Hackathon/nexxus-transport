@@ -94,7 +94,7 @@ All routes are under `/api`.
 | GET | `/stops/:id/board` | The next two buses at a stop, with minutes, occupancy and the suggestion to board or wait |
 | GET | `/weather` | The weather now at the configured place |
 | GET | `/gtfs-rt/vehicle-positions` | GTFS-Realtime feed in protobuf. `?format=json` returns the same content as JSON |
-| POST | `/dev/reset` | Clears the counts and restarts the demo clock. Switched off with `DEV_ROUTES=0` |
+| POST | `/dev/reset` | Clears the counts and restarts the demo clock. Switched off with `DEV_ROUTES=0`. With `COUNTER_TOKEN` set, needs the same `Authorization: Bearer` |
 
 The occupancy levels follow the `OccupancyStatus` values of GTFS-Realtime (`EMPTY`, `MANY_SEATS_AVAILABLE`, `FEW_SEATS_AVAILABLE`, `STANDING_ROOM_ONLY`, `CRUSHED_STANDING_ROOM_ONLY`, `FULL`), computed from the people on board, the seats and the total capacity of the vehicle.
 
@@ -104,7 +104,7 @@ The variables live in the `.env` file at the root; the commented model is `.env.
 
 | Variable | Meaning |
 |---|---|
-| `COUNTER_TOKEN` | When set, only a counter that sends this value may post counts |
+| `COUNTER_TOKEN` | When set, only a counter that sends this value may post counts or reset the demo. Empty in production logs a warning |
 | `VEHICLE_CAPACITY` | Seats and total capacity per vehicle, for a demo with few people (for example `bus-1:4:8`) |
 | `WEATHER`, `WEATHER_LATITUDE`, `WEATHER_LONGITUDE` | Switches the weather on or off and sets its place |
 | `DATABASE_URL`, `COMPOSE_PROFILES` | Turn PostgreSQL on. Without them the API keeps the data in memory |
