@@ -10,14 +10,17 @@ Built for the [2027 WFEO Hackathon on Sustainable Transport Engineering](https:/
 
 | | |
 |---|---|
-| ![Operator panel with the occupancy of two buses, the weather and the counts received](docs/panel.png) | ![Stop display with the next two buses, minutes to arrival and occupancy](docs/stop.png) |
-| **Operator panel.** Occupancy of each bus, the counts as they arrive (with the delay of the ones that waited in the offline queue), the weather stored with each count, and the text of the SMS a passenger would receive. | **Stop display.** The next two buses with minutes and occupancy, written out and drawn as a four-step bar so it does not depend on colour, and a suggestion to board or to wait for the next one. |
+| ![Operator panel with the occupancy of two buses, the weather and the counts received](docs/panel.png) | ![Stop display with the next bus in large type, its occupancy as four people, the bus after it and the suggestion to board](docs/stop.png) |
+| **Operator panel.** Occupancy of each bus, the counts as they arrive (with the delay of the ones that waited in the offline queue), the weather stored with each count, and the text of the SMS a passenger would receive. | **Stop display.** The next bus takes half the screen, tinted by how full it is, with the minutes in large type. Occupancy is drawn as four people and written out ("2 of 4 · Few seats", "21 on board, 36 seats"), so it does not depend on colour. The bus after it and the suggestion to board or wait sit beside it, and a Listen button reads the board aloud. |
 
 ## What is in the prototype
 
 - **On-board counter** (`edge/`): person detection with TensorFlow Lite, a tracker and a counting line. Events are written to disk before being sent, so a bus without signal loses nothing. See [`edge/README.md`](edge/README.md).
 - **API** (`apps/api`): receives the counts, ignores repeated ones, keeps the occupancy of each bus and stores the weather at the moment of each count.
-- **Stop display and operator panel** (`apps/web`): in Portuguese and English.
+- **Stop display** (`apps/web`, `#/ponto/<stop id>`): the next bus in large type with its occupancy, the bus after it, the suggestion to board or wait, and the weather. A Listen button reads the board aloud with the browser's own speech synthesis; it is hidden where the browser has none. Screen readers hear the suggestion when it changes.
+- **Operator panel** (`apps/web`, `#/painel`): occupancy of each bus, the counts as they arrive, links to the screen of each stop, and the text of the SMS a passenger would receive.
+- **Both screens** are in Portuguese and English, follow the system's light or dark theme and fit a phone.
+- **Example mode**: the front end can run alone in the browser with the demo data, with no API (`npm run dev:mock`).
 - **GTFS-Realtime feed**: vehicle positions feed with `occupancy_status` and `occupancy_percentage`, so trip-planning apps that read this standard can show the same information.
 
 ## How to run
@@ -25,8 +28,8 @@ Built for the [2027 WFEO Hackathon on Sustainable Transport Engineering](https:/
 With Docker:
 
 ```bash
-git clone [FILL IN: repository address]
-cd [FILL IN: repository]
+git clone https://github.com/Nexxus-Hackathon/nexxus-transport.git
+cd nexxus-transport
 cp .env.example .env
 docker compose up -d --build
 ```
@@ -38,6 +41,7 @@ With Node 22 or newer instead of Docker:
 ```bash
 npm install
 npm run dev        # front end at http://localhost:5173, API at http://localhost:3000/api
+npm run dev:mock   # front end only, with the demo data and no API
 ```
 
 To see the occupancy change without any hardware, start the counter with made-up people (only Python is needed):
@@ -77,7 +81,7 @@ python3 -m unittest discover -s edge -t edge      # on-board counter
 |---|---|---|
 | `edge/counter` | Python 3.7+, TensorFlow Lite, OpenCV, SQLite | Counts boardings and alightings at the door and sends them, with an offline queue |
 | `apps/api` | NestJS | Receives counts, computes occupancy, serves the stop board, the weather and the GTFS-Realtime feed |
-| `apps/web` | React, Vite, TypeScript | Stop display and operator panel |
+| `apps/web` | React, Vite, TypeScript, TanStack Query | Stop display and operator panel |
 | `packages/contract` | TypeScript | Data formats shared by front end and API, the occupancy rules and the simulation used in the demo |
 
 ## API
@@ -126,6 +130,8 @@ The variables live in the `.env` file at the root; the commented model is `.env.
 - The SMS is shown as text on the panel. No message is sent.
 - The weather stored with a count is the one at the moment the count reached the server. For a count that waited in the offline queue, that is later than the moment the people were counted.
 - The panel has no login.
+- The Listen button uses the voice installed in the browser, so it depends on the device. There is no physical button, tactile paving or braille: those belong to a kiosk installed at the stop.
+- The screens do not say whether a bus has a ramp or a free wheelchair space: that data does not exist yet.
 
 ## Use of AI
 
