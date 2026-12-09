@@ -176,5 +176,5 @@ network, camera or model, and finish in under a second. The test names are the s
 - One camera counts one door.
 - If the camera disconnects, the counter stops with "The camera stopped sending frames" and has to be started again.
   There is no reconnect and no service unit in the repository.
-- In dim light the USB webcam delivered about 10 frames/s on the board, against about 23 in good light, which leaves
-  less margin for the tracker.
+- In dim light the USB webcam delivered about 10 frames/s on the board, against about 23 in good light, probably
+  because the camera takes longer per frame in low light (not confirmed).

@@ -138,7 +138,7 @@ The variables live in the `.env` file at the root; the commented model is `.env.
 ## Limitations
 
 - Counting accuracy at a doorway or a bus door has not been measured. The counter has run on the board with recorded video and live with a USB webcam indoors, not inside a bus.
-- In dim light the frame rate fell to about 10 frames/s, which leaves less margin for the tracker.
+- In dim light the frame rate fell to about 10 frames/s, probably because the camera takes longer per frame in low light (not confirmed).
 - If the camera disconnects, the counter stops and has to be started again. There is no reconnect and no service unit in the repository.
 - The GTFS-Realtime feed also carries the simulated occupancy of a bus that has no counter, with no marker saying it is simulated.
 - In English mode the names of stops, buses and the route stay in Portuguese, because they are data.
