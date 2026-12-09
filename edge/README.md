@@ -122,7 +122,13 @@ want to measure, for example few or many people, people walking together, daylig
 the condition of each clip. Watch each clip and count by hand how many people boarded (crossed into the bus) and
 alighted (crossed out).
 
-**The manifest.** A CSV file with a header. Video paths are relative to the manifest's folder.
+Videos of people never go into the repository: keep them in a `clips/` folder at the repository root (git-ignored,
+as are video files anywhere in it) or outside it.
+
+**The manifest.** A CSV file with a header. Video paths are relative to the manifest's folder. A file exported by
+Excel or Google Sheets works as it is: comma, semicolon or tab between the columns, a decimal comma in `line` and
+`margin`, UTF-8 or Windows-1252. Column names are not case-sensitive. A column the tool does not know, or a row with
+more cells than the header, is an error, so a typo is never silently ignored.
 
 | Column | Meaning |
 |---|---|
@@ -132,6 +138,10 @@ alighted (crossed out).
 | `axis`, `line`, `inside`, `margin` | Optional per-row line, same meaning as in "Placing the line". Not allowed with `--sweep` or `--holdout` |
 | `notes` | Free text, ignored |
 
+The same file may appear in more than one row only with a different line in each row, to compare lines on one
+clip: it is detected once, and its passages enter the totals once per row (the report says so). The same file twice
+with the same line is an error, because every passage would be counted twice.
+
 ```csv
 video,boarded,alighted,condition,setup,notes
 door-a-1.mp4,4,1,few people,door-a,
@@ -139,15 +149,16 @@ door-a-2.mp4,12,9,crowded,door-a,two groups
 door-b-1.mp4,3,3,few people,door-b,second phone position
 ```
 
-**The three commands.** Run them from the `edge` folder. `--model` is needed only the first time (or when a video,
+**The three commands.** Run them from the `edge` folder (on Windows, `python` or `py -3` in place of `python3`).
+`--model` is needed only the first time (or when a video,
 the model or `--threshold` changes); after that the saved detections are used and neither the model nor the video
-is opened.
+is opened. Every frame of the video is used, as in `python3 -m counter --fast`.
 
 ```bash
 # 1. the line you give (the same options and defaults as the counter)
 python3 -m counter.validate --manifest ../clips/manifest.csv --model models/ssd_mobilenet_v2_coco_quant_postprocess.tflite --line 0.55
 
-# 2. try the line from 0.20 to 0.80 on both axes and sides, and use the best one for each setup
+# 2. try the line from 0.20 to 0.80 on both axes, and use the best one for each setup
 python3 -m counter.validate --manifest ../clips/manifest.csv --sweep
 
 # 3. cross-validation: count each clip with a line tuned on the other clips of its setup
@@ -157,24 +168,40 @@ python3 -m counter.validate --manifest ../clips/manifest.csv --holdout
 `--sweep` picks, for each setup, the line with the smallest total absolute error. That line was tuned on the same
 clips it is measured on, so the table is optimistic and the tool prints a warning saying so. `--holdout` is the
 figure to quote: the clip being counted never takes part in choosing its line. A setup with a single clip cannot be
-cross-validated and is left out of that table, with a note. `--stride 3` replays every third frame, to see what a
-lower frame rate does to the count. `--per-video` adds one row per clip with its frames per second, frame count,
-resolution and duration; `--format text|markdown|csv|json` and `--output FILE` choose how the report is written.
+cross-validated and is left out of that table, with a note.
+
+Neither of them chooses `--inside`: which side of the line is the bus interior is a fact of the installation, not
+a setting to tune. When the hand count has a clear direction (many more boardings than alightings, or the
+reverse) and the automatic count matches it much better with the two exchanged, the report says so; pass
+`--inside before` and run again.
+
+`--stride 3` replays every third frame, to see what a lower frame rate does to the count: a clip recorded at 30
+frames per second is then counted at 10. Pick the stride that brings the clips down to the frame rate the counter
+logs on the board. With `--sweep` or `--holdout` the line is tuned at that lower rate too, so give `--line` to
+keep it fixed. `--per-video` adds one row per clip with its frames per second, frame count, resolution,
+duration and the line used; `--format text|markdown|csv|json` and `--output FILE` choose how the report is written
+(the file is UTF-8).
+
+The exit code is 0 when the report was produced, 2 for a problem in the manifest or in the options (nothing is
+processed) and 1 when the report could not be written to `--output` (it is still printed).
 
 **Reading the table.** One row per condition, and a `TOTAL` row for all clips together.
 
 | Column | Meaning |
 |---|---|
 | `Manual in/out`, `Auto in/out` | Your hand count and the automatic count, boardings and alightings |
-| `Error in/out` | `abs(automatic - manual) / manual`, in percent; `n/a` when the hand count is 0 |
+| `Error in/out` | `abs(automatic - manual) / manual` over the totals of the row, in percent; `n/a` when the hand count is 0 |
+| `Abs error` | Sum over the clips of `abs(automatic - manual)`, both directions, divided by the hand-counted passages. Misses and extra counts do not cancel here |
 | `Diff in/out` | `automatic - manual`: negative means the counter missed people, positive means it counted too many |
 | `Net drift` | `(automatic in - automatic out) - (manual in - manual out)`: how far the people on board would drift over the day |
 
-Totals are pooled, so a miss in one clip can cancel an extra count in another: look at `--per-video` too.
+`Error in/out` are pooled, so a miss in one clip can cancel an extra count in another. `Abs error` is the figure
+that cannot hide that, and `--per-video` shows where each miscount happened.
 
 **What is saved.** The detections go to `.validate-cache/` beside the manifest (or `--cache DIR`). The files hold
-numbers only: for each frame, the boxes as `[x1, y1, x2, y2]` between 0 and 1, plus the frames per second, frame
-count, image size, model file name and threshold. No image is ever written.
+numbers only: for each frame, the boxes as `[x1, y1, x2, y2]` between 0 and 1, plus the video's file name, size
+and modification time, the frames per second, frame count, image size, threshold, and the name and SHA-256 of the
+model file. No image is ever written.
 
 ## Tests
 
