@@ -1,0 +1,480 @@
+"""Cenários da spec da validação em lote: manifesto, cache das caixas, contagem refeita, tabela, varredura e corte."""
+from __future__ import annotations
+
+import contextlib
+import csv
+import io
+import json
+import os
+import tempfile
+import unittest
+
+from counter import validate
+from counter.aggregate import Aggregator
+from counter.line import LineCounter
+from counter.pipeline import CounterPipeline
+from counter.sources import SyntheticSource
+from counter.store import EventStore
+from counter.tracker import CentroidTracker
+
+
+def box(x, y):
+    return (x - 0.05, y - 0.08, x + 0.05, y + 0.08)
+
+
+def walk(start, end, count=9, across=0.5):
+    """Quadros de uma pessoa andando em linha reta no eixo y."""
+    return [[box(across, start + (end - start) * index / (count - 1))] for index in range(count)]
+
+
+class FakeFrame(object):
+    shape = (480, 640, 3)
+
+    def __init__(self, boxes):
+        self.boxes = boxes
+
+
+class FakeSource(object):
+    def __init__(self, frames, fps=30.0):
+        self._frames = frames
+        self.fps = fps
+        self.closed = False
+
+    def frames(self):
+        for boxes in self._frames:
+            yield FakeFrame(boxes)
+
+    def close(self):
+        self.closed = True
+
+
+class FakeDetector(object):
+    def detect(self, frame):
+        return frame.boxes
+
+
+class Workshop(object):
+    """Pasta temporária com vídeos de mentira (só bytes), um manifesto e um detector falso que anota as chamadas."""
+
+    def __init__(self, test):
+        self.dir = tempfile.mkdtemp()
+        test.addCleanup(self._remove)
+        self.clips = {}  # nome do vídeo -> quadros
+        self.detectors_made = 0
+        self.sources_made = 0
+        self.fps = 30.0
+        # sem --model na linha, usa este; None deixa a linha como foi escrita
+        self.default_model = "m.tflite"
+
+    def _remove(self):
+        import shutil
+
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def video(self, name, frames):
+        with open(os.path.join(self.dir, name), "wb") as handle:
+            handle.write(b"not a real video " + name.encode("utf-8"))
+        self.clips[name] = frames
+
+    def manifest(self, rows, header="video,boarded,alighted,condition,setup"):
+        path = os.path.join(self.dir, "manifest.csv")
+        with open(path, "w", encoding="utf-8", newline="") as handle:
+            handle.write(header + "\n")
+            for row in rows:
+                handle.write(row + "\n")
+        return path
+
+    def detector_factory(self, model, threshold, edgetpu):
+        self.detectors_made += 1
+        return FakeDetector()
+
+    def source_factory(self, path):
+        self.sources_made += 1
+        return FakeSource(self.clips[os.path.basename(path)], self.fps)
+
+    def run(self, *arguments):
+        """Roda a linha de comando. Devolve (código, o que saiu, o que foi para o erro padrão)."""
+        out, err = io.StringIO(), io.StringIO()
+        if self.default_model and "--model" not in arguments and "--manifest" in arguments:
+            arguments = arguments + ("--model", self.default_model)
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = validate.main(list(arguments), self.detector_factory, self.source_factory)
+            except SystemExit as exit_:
+                code = exit_.code
+        return code, out.getvalue(), err.getvalue()
+
+    def report(self, *arguments):
+        code, out, err = self.run(*arguments)
+        assert code == 0, err
+        return json.loads(out)
+
+
+def boarding():
+    return walk(0.2, 0.8)
+
+
+def alighting():
+    return walk(0.8, 0.2)
+
+
+def early_stop():
+    """Pessoa que entra, mas a linha em 0,5 não vê: anda só até 0,45."""
+    return walk(0.2, 0.45)
+
+
+class ManifestTest(unittest.TestCase):
+    def setUp(self):
+        self.shop = Workshop(self)
+        self.shop.video("a.mp4", boarding())
+
+    def test_manifest_is_read_and_checked(self):
+        """Manifesto lido e conferido"""
+        path = self.shop.manifest(["a.mp4,1,0", "a.mp4, 2 ,3,porta cheia,lado"], header="video,boarded,alighted,condition,setup")
+        clips = validate.read_manifest(path)
+        self.assertEqual((clips[0].condition, clips[0].setup), ("geral", "padrao"))
+        self.assertEqual((clips[1].condition, clips[1].setup, clips[1].manual_in, clips[1].manual_out), ("porta cheia", "lado", 2, 3))
+        self.assertEqual(clips[1].path, os.path.join(self.shop.dir, "a.mp4"))
+
+    def test_manifest_problems_name_the_row_and_nothing_is_processed(self):
+        """Manifesto lido e conferido: erro nomeia a linha, sai com 2 e não processa nada"""
+        cases = [
+            (["a.mp4,1,0", "b.mp4,1,0"], "video,boarded,alighted", "row 3 (b.mp4)"),
+            (["a.mp4,1,0", "a.mp4,-1,0"], "video,boarded,alighted", "row 3"),
+            (["a.mp4,1.5,0"], "video,boarded,alighted", "row 2"),
+            (["a.mp4,1,x"], "video,boarded,alighted", "alighted"),
+            (["a.mp4,1"], "video,boarded", "alighted"),
+            (["a.mp4,1,0,z"], "video,boarded,alighted,axis", "row 2"),
+        ]
+        for rows, header, expected in cases:
+            path = self.shop.manifest(rows, header=header)
+            code, out, err = self.shop.run("--manifest", path, "--model", "m.tflite")
+            self.assertEqual(code, 2, rows)
+            self.assertIn(expected, err)
+            self.assertEqual(out, "")
+        self.assertEqual(self.shop.detectors_made, 0)
+        self.assertFalse(os.path.exists(os.path.join(self.shop.dir, ".validate-cache")))
+
+
+class CacheTest(unittest.TestCase):
+    def setUp(self):
+        self.shop = Workshop(self)
+        self.shop.video("a.mp4", boarding())
+        self.shop.video("b.mp4", alighting())
+        self.manifest = self.shop.manifest(["a.mp4,1,0", "b.mp4,0,1"])
+
+    def test_detection_runs_once_per_video(self):
+        """Deteccao uma vez por video"""
+        self.shop.report("--manifest", self.manifest, "--model", "models/m.tflite", "--format", "json")
+        self.assertEqual((self.shop.detectors_made, self.shop.sources_made), (1, 2))
+
+        # segunda vez: o cache vale, então nem o modelo nem o vídeo são abertos (e nem precisa de --model)
+        self.shop.default_model = None
+        self.shop.report("--manifest", self.manifest, "--format", "json")
+        self.shop.report("--manifest", self.manifest, "--model", "models/m.tflite", "--format", "json")
+        self.assertEqual((self.shop.detectors_made, self.shop.sources_made), (1, 2))
+
+    def test_cache_holds_only_numbers_and_is_keyed_by_the_inputs(self):
+        """Deteccao uma vez por video: o cache guarda só números e muda com o vídeo, o modelo e o limiar"""
+        self.shop.report("--manifest", self.manifest, "--model", "models/m.tflite", "--format", "json")
+        cache = os.path.join(self.shop.dir, ".validate-cache")
+        names = os.listdir(cache)
+        self.assertEqual(len(names), 2)
+        for name in names:
+            self.assertTrue(name.endswith(".json"))
+            with open(os.path.join(cache, name), encoding="utf-8") as handle:
+                data = json.load(handle)
+            self.assertEqual((data["fps"], data["frame_count"], data["width"], data["height"]), (30.0, 9, 640, 480))
+            self.assertEqual((data["model"], data["threshold"]), ("m.tflite", 0.5))
+            self.assertEqual(len(data["boxes"]), 9)
+            self.assertEqual(len(data["boxes"][0][0]), 4)
+            for value in data["boxes"][0][0]:
+                self.assertIsInstance(value, float)
+
+        # outro modelo, outro limiar, vídeo mexido: cada um refaz a detecção
+        self.shop.report("--manifest", self.manifest, "--model", "other.tflite", "--format", "json")
+        self.assertEqual(self.shop.sources_made, 4)
+        self.shop.report("--manifest", self.manifest, "--model", "other.tflite", "--threshold", "0.4", "--format", "json")
+        self.assertEqual(self.shop.sources_made, 6)
+        video = os.path.join(self.shop.dir, "a.mp4")
+        info = os.stat(video)
+        os.utime(video, ns=(info.st_atime_ns, info.st_mtime_ns + 5000000000))
+        self.shop.report("--manifest", self.manifest, "--model", "other.tflite", "--threshold", "0.4", "--format", "json")
+        self.assertEqual(self.shop.sources_made, 7)
+
+    def test_missing_model_is_only_a_problem_without_cache(self):
+        """Deteccao uma vez por video: sem cache válido, --model é obrigatório"""
+        self.shop.default_model = None
+        code, _, err = self.shop.run("--manifest", self.manifest)
+        self.assertEqual(code, 2)
+        self.assertIn("--model", err)
+        self.assertEqual(self.shop.sources_made, 0)
+
+    def test_cache_folder_can_be_chosen(self):
+        """Deteccao uma vez por video: a pasta do cache pode ser escolhida"""
+        elsewhere = os.path.join(self.shop.dir, "mine")
+        self.shop.report("--manifest", self.manifest, "--model", "m.tflite", "--cache", elsewhere, "--format", "json")
+        self.assertEqual(len(os.listdir(elsewhere)), 2)
+        self.assertFalse(os.path.exists(os.path.join(self.shop.dir, ".validate-cache")))
+
+
+class ReplayTest(unittest.TestCase):
+    def test_totals_equal_the_counter_pipeline(self):
+        """Contagem refeita a partir das caixas"""
+        source = SyntheticSource("y", "after", people=8, seed=3, fast=True)
+        frames = [list(boxes) for boxes in source.frames()]
+        self.assertGreater(source.boarded + source.alighted, 0)
+
+        line = LineCounter(0.5, "y", "after", 0.05)
+        directory = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, directory, True)
+        store = EventStore(os.path.join(directory, "q.db"))
+        pipeline = CounterPipeline(CentroidTracker(0.2, 8), line, Aggregator(5.0, 120.0), store)
+        for boxes in frames:
+            pipeline.process(boxes)
+        pipeline.finish()
+        store.close()
+
+        again = validate.count_boxes(frames, validate.LineSetting(0.5, "y", "after", 0.05), 0.2, 8)
+        self.assertEqual(again, (line.boarded, line.alighted))
+        self.assertEqual(again, (source.boarded, source.alighted))
+
+    def test_totals_come_out_of_the_cache_the_same(self):
+        """Contagem refeita a partir das caixas: ler do cache não muda o total"""
+        shop = Workshop(self)
+        shop.video("a.mp4", boarding() + alighting() + boarding())
+        manifest = shop.manifest(["a.mp4,2,1"])
+        first = shop.report("--manifest", manifest, "--model", "m.tflite", "--format", "json")
+        shop.default_model = None
+        second = shop.report("--manifest", manifest, "--format", "json")
+        self.assertEqual(first["tables"]["total"], second["tables"]["total"])
+        self.assertEqual((first["tables"]["total"]["auto_in"], first["tables"]["total"]["auto_out"]), (2, 1))
+
+
+class TableTest(unittest.TestCase):
+    def setUp(self):
+        self.shop = Workshop(self)
+        self.shop.video("a.mp4", boarding() + alighting())  # conta 1 e 1
+        self.shop.video("b.mp4", boarding())  # conta 1 e 0
+        self.shop.video("c.mp4", early_stop())  # conta 0 e 0
+        self.manifest = self.shop.manifest(["a.mp4,1,1,dia,p", "b.mp4,2,0,dia,p", "c.mp4,0,0,noite,p"])
+
+    def test_error_table_per_condition(self):
+        """Tabela de erro por condicao"""
+        data = self.shop.report("--manifest", self.manifest, "--model", "m.tflite", "--format", "json")
+        by_name = {row["name"]: row for row in data["tables"]["conditions"]}
+        day = by_name["dia"]
+        self.assertEqual((day["clips"], day["manual_in"], day["manual_out"], day["auto_in"], day["auto_out"]), (2, 3, 1, 2, 1))
+        self.assertAlmostEqual(day["error_in_percent"], 100.0 / 3)
+        self.assertEqual(day["error_out_percent"], 0.0)
+        self.assertEqual((day["diff_in"], day["diff_out"], day["net_drift"]), (-1, 0, -1))
+        night = by_name["noite"]
+        self.assertIsNone(night["error_in_percent"])
+        self.assertIsNone(night["error_out_percent"])
+        total = data["tables"]["total"]
+        self.assertEqual((total["name"], total["clips"], total["manual_in"], total["auto_in"]), ("TOTAL", 3, 3, 2))
+        self.assertNotIn("videos", data["tables"])
+
+    def test_net_drift_is_automatic_net_minus_manual_net(self):
+        """Tabela de erro por condicao: desvio líquido"""
+        row = validate._row("x", [{"manual_in": 10, "manual_out": 4, "auto_in": 9, "auto_out": 6}])
+        self.assertEqual(row["net_drift"], (9 - 6) - (10 - 4))
+        self.assertEqual((row["diff_in"], row["diff_out"]), (-1, 2))
+
+    def test_text_table_shows_na_signs_and_total(self):
+        """Tabela de erro por condicao: texto alinhado com n/a, sinais e TOTAL"""
+        code, out, _ = self.shop.run("--manifest", self.manifest, "--model", "m.tflite")
+        self.assertEqual(code, 0)
+        self.assertIn("n/a", out)
+        self.assertIn("-1", out)
+        self.assertIn("TOTAL", out)
+        self.assertNotIn("Per clip", out)
+
+    def test_per_video_rows_have_frame_rate_size_and_duration(self):
+        """Tabela de erro por condicao: --per-video traz uma linha por vídeo"""
+        data = self.shop.report("--manifest", self.manifest, "--model", "m.tflite", "--format", "json", "--per-video")
+        videos = data["tables"]["videos"]
+        self.assertEqual(len(videos), 3)
+        first = videos[0]
+        self.assertEqual((first["fps"], first["frames"], first["resolution"]), (30.0, 18, "640x480"))
+        self.assertAlmostEqual(first["duration_s"], 18 / 30.0)
+        code, out, _ = self.shop.run("--manifest", self.manifest, "--per-video")
+        self.assertIn("Per clip", out)
+        self.assertIn("640x480", out)
+
+
+class SweepTest(unittest.TestCase):
+    def setUp(self):
+        self.shop = Workshop(self)
+        self.shop.video("a.mp4", early_stop())
+        self.shop.video("b.mp4", early_stop())
+        self.manifest = self.shop.manifest(["a.mp4,1,0,x,p", "b.mp4,1,0,x,p"])
+
+    def test_sweep_picks_the_line_with_the_smallest_error(self):
+        """Varredura da linha"""
+        plain = self.shop.report("--manifest", self.manifest, "--model", "m.tflite", "--format", "json")
+        self.assertEqual(plain["tables"]["total"]["auto_in"], 0)
+        code, out, _ = self.shop.run("--manifest", self.manifest, "--sweep")
+        self.assertEqual(code, 0)
+        self.assertIn("Setup 'p': y=0.35 inside=after", out)
+        self.assertIn("total absolute error 0 over 2 clips", out)
+        self.assertIn("not an independent accuracy figure", out)
+        data = self.shop.report("--manifest", self.manifest, "--sweep", "--format", "json")
+        self.assertEqual((data["tables"]["total"]["auto_in"], data["tables"]["total"]["diff_in"]), (2, 0))
+        self.assertEqual(len(data["warnings"]), 1)
+
+    def test_sweep_can_be_narrowed_and_ties_go_to_the_middle(self):
+        """Varredura da linha: --axis e --inside estreitam; empate vai para o mais perto de 0,5"""
+        settings = validate.sweep_settings(0.05, ("y", "x"), ("after", "before"))
+        self.assertEqual(len(settings), 13 * 4)
+        self.assertEqual((settings[0].position, settings[-1].position), (0.2, 0.8))
+        zero = {setting: (0, 0) for setting in settings}
+        chosen, error = validate.choose_setting(settings, [zero], [(0, 0)])
+        self.assertEqual((chosen.position, chosen.axis, chosen.inside, error), (0.5, "y", "after", 0))
+        narrowed = validate.sweep_settings(0.05, ("x",), ("before",))
+        chosen, _ = validate.choose_setting(narrowed, [{s: (0, 0) for s in narrowed}], [(0, 0)])
+        self.assertEqual((chosen.axis, chosen.inside), ("x", "before"))
+        code, out, _ = self.shop.run("--manifest", self.manifest, "--sweep", "--axis", "x", "--inside", "before")
+        self.assertIn("axes x, inside before", out)
+
+    def test_sweep_error_sums_both_directions_over_the_clips_of_a_setup(self):
+        """Varredura da linha: erro absoluto somado, por setup"""
+        settings = validate.sweep_settings(0.05, ("y",), ("after",))
+        near, far = settings[0], settings[-1]
+        counts = [{s: (1, 0) if s == near else (0, 0) for s in settings}, {s: (0, 2) if s == far else (0, 0) for s in settings}]
+        chosen, error = validate.choose_setting(settings, counts, [(1, 0), (0, 0)])
+        # em `near` o erro é 0 + 0; em `far` é 1 + 2; nos demais 1 + 0
+        self.assertEqual((chosen, error), (near, 0))
+
+    def test_sweep_is_per_setup(self):
+        """Varredura da linha: cada setup recebe a sua linha"""
+        self.shop.video("c.mp4", boarding())
+        manifest = self.shop.manifest(["a.mp4,1,0,x,p", "b.mp4,1,0,x,p", "c.mp4,1,0,y,q"])
+        code, out, _ = self.shop.run("--manifest", manifest, "--sweep")
+        self.assertIn("Setup 'p': y=0.35", out)
+        self.assertIn("Setup 'q': y=0.50", out)
+
+    def test_sweep_refuses_rows_with_their_own_line(self):
+        """Varredura da linha: linha própria no manifesto não se mistura com a varredura"""
+        path = self.shop.manifest(["a.mp4,1,0,x,p,0.4"], header="video,boarded,alighted,condition,setup,line")
+        code, _, err = self.shop.run("--manifest", path, "--sweep")
+        self.assertEqual(code, 2)
+        self.assertIn("--sweep", err)
+
+
+class HoldoutTest(unittest.TestCase):
+    def setUp(self):
+        self.shop = Workshop(self)
+        for name in ("a.mp4", "b.mp4", "c.mp4"):
+            self.shop.video(name, early_stop())
+        self.shop.video("solo.mp4", boarding())
+        self.manifest = self.shop.manifest(["a.mp4,1,0,x,p", "b.mp4,1,0,x,p", "c.mp4,1,0,x,p", "solo.mp4,1,0,x,alone"])
+
+    def test_each_clip_is_counted_with_a_line_tuned_on_the_others(self):
+        """Validacao cruzada deixando um video de fora"""
+        data = self.shop.report("--manifest", self.manifest, "--holdout", "--per-video", "--format", "json")
+        videos = {row["name"].split(" / ")[1]: row for row in data["tables"]["videos"]}
+        self.assertEqual(sorted(videos), ["a.mp4", "b.mp4", "c.mp4"])
+        for row in videos.values():
+            self.assertEqual(row["line"], "y=0.35 inside=after margin=0.05")
+            self.assertEqual(row["auto_in"], 1)
+        self.assertEqual(data["tables"]["total"]["clips"], 3)
+
+    def test_held_out_clip_does_not_choose_its_own_line(self):
+        """Validacao cruzada deixando um video de fora: o vídeo de fora não entra na escolha da linha"""
+        self.shop.video("late.mp4", walk(0.55, 0.8))  # só uma linha perto de 0,65 conta esta pessoa
+        manifest = self.shop.manifest(["a.mp4,1,0,x,p", "b.mp4,1,0,x,p", "late.mp4,1,0,x,p"])
+        tuned = self.shop.report("--manifest", manifest, "--sweep", "--format", "json")
+        held = self.shop.report("--manifest", manifest, "--holdout", "--format", "json")
+        # afinada em todos, a linha serve a dois dos três; deixando um de fora, quem destoa fica sem linha que o conte
+        self.assertEqual(tuned["tables"]["total"]["auto_in"], 2)
+        self.assertEqual(held["tables"]["total"]["auto_in"], 2)
+        video = self.shop.report("--manifest", manifest, "--holdout", "--per-video", "--format", "json")["tables"]["videos"]
+        late = [row for row in video if "late.mp4" in row["name"]][0]
+        self.assertEqual(late["auto_in"], 0)
+        self.assertEqual(late["line"], "y=0.35 inside=after margin=0.05")
+
+    def test_single_clip_setup_is_reported_and_left_out(self):
+        """Validacao cruzada deixando um video de fora: setup com um vídeo só fica de fora, com aviso"""
+        data = self.shop.report("--manifest", self.manifest, "--holdout", "--format", "json")
+        self.assertTrue(any("no cross-validation possible" in note and "alone" in note for note in data["notes"]))
+        self.assertEqual(data["warnings"], [])
+        code, out, _ = self.shop.run("--manifest", self.manifest, "--holdout")
+        self.assertIn("no cross-validation possible", out)
+
+    def test_holdout_needs_a_setup_with_two_clips(self):
+        """Validacao cruzada deixando um video de fora: sem setup com dois vídeos, sai com 2"""
+        path = self.shop.manifest(["a.mp4,1,0,x,p"])
+        code, _, err = self.shop.run("--manifest", path, "--holdout")
+        self.assertEqual(code, 2)
+        self.assertIn("two or more", err)
+
+
+class OutputTest(unittest.TestCase):
+    def setUp(self):
+        self.shop = Workshop(self)
+        self.shop.video("a.mp4", boarding())
+        self.shop.video("b.mp4", alighting())
+        self.manifest = self.shop.manifest(["a.mp4,1,0,x,p", "b.mp4,0,1,y,p"])
+
+    def test_formats_and_output_file(self):
+        """Saida para colar"""
+        base = ["--manifest", self.manifest, "--model", "m.tflite"]
+        _, text, _ = self.shop.run(*base)
+        self.assertIn("Condition", text.splitlines()[3])
+        self.assertTrue(set(text.splitlines()[4].replace(" ", "")) <= {"-"})
+
+        _, markdown, _ = self.shop.run(*base + ["--format", "markdown"])
+        self.assertIn("| Condition |", markdown)
+        self.assertIn("|---|---:|", markdown)
+        self.assertIn("| TOTAL |", markdown)
+
+        _, csv_text, _ = self.shop.run(*base + ["--format", "csv"])
+        rows = list(csv.reader(io.StringIO(csv_text)))
+        self.assertEqual(rows[0][0], "Condition")
+        self.assertEqual([row[0] for row in rows[1:]], ["x", "y", "TOTAL"])
+        self.assertEqual(len({len(row) for row in rows}), 1)
+
+        _, json_text, _ = self.shop.run(*base + ["--format", "json"])
+        self.assertEqual(json.loads(json_text)["tables"]["total"]["clips"], 2)
+
+        target = os.path.join(self.shop.dir, "report.md")
+        _, shown, _ = self.shop.run(*base + ["--format", "markdown", "--output", target])
+        with open(target, encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), shown)
+
+    def test_bad_arguments_exit_with_2(self):
+        """Saida para colar: argumentos inválidos saem com 2"""
+        for arguments in (["--format", "xml"], ["--stride", "0"], ["--threshold", "2"], []):
+            code, _, _ = self.shop.run(*(["--manifest", self.manifest] + arguments if arguments else []))
+            self.assertEqual(code, 2, arguments)
+
+
+class StrideTest(unittest.TestCase):
+    def test_stride_replays_every_nth_frame(self):
+        """Taxa de quadros simulada"""
+        shop = Workshop(self)
+        shop.video("a.mp4", boarding())
+        manifest = shop.manifest(["a.mp4,1,0"])
+        full = shop.report("--manifest", manifest, "--model", "m.tflite", "--format", "json")
+        self.assertEqual(full["tables"]["total"]["auto_in"], 1)
+        # a cada 3 quadros a pessoa anda mais que --max-distance: o rastreador a perde e nada é contado
+        shop.default_model = None
+        slow = shop.report("--manifest", manifest, "--stride", "3", "--format", "json")
+        self.assertEqual(slow["tables"]["total"]["auto_in"], 0)
+        self.assertTrue(any("10.0 frames/s" in line for line in slow["settings"]))
+        # com um limite de distância maior, o mesmo vídeo volta a contar
+        again = shop.report("--manifest", manifest, "--stride", "3", "--max-distance", "0.3", "--format", "json")
+        self.assertEqual(again["tables"]["total"]["auto_in"], 1)
+        self.assertEqual(shop.sources_made, 1)
+
+    def test_stride_skips_frames_in_the_replay(self):
+        """Taxa de quadros simulada: só os quadros escolhidos chegam ao rastreador"""
+        frames = boarding()
+        setting = validate.LineSetting(0.5, "y", "after", 0.05)
+        self.assertEqual(validate.count_boxes(frames, setting, 0.2, 8, 1), (1, 0))
+        self.assertEqual(validate.count_boxes(frames[:1], setting, 0.2, 8, 5), (0, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()
