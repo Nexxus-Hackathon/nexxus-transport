@@ -12,6 +12,7 @@ import glob
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import sys
@@ -29,12 +30,18 @@ DEFAULT_CACHE_FOLDER = ".validate-cache"
 # Posições testadas na varredura: de 0,20 a 0,80, de 0,05 em 0,05.
 SWEEP_POSITIONS = [round(0.20 + 0.05 * step, 2) for step in range(13)]
 SWEEP_AXES = ("y", "x")
-SWEEP_INSIDES = ("after", "before")
 
 REQUIRED_COLUMNS = ("video", "boarded", "alighted")
+OPTIONAL_COLUMNS = ("condition", "setup", "axis", "line", "inside", "margin", "notes")
+# O Excel em português separa as colunas com ponto e vírgula; a vírgula vem primeiro e ganha o empate.
+DELIMITERS = (",", ";", "\t")
 UNPAIRED_WARNING = (
     "A line tuned on the same clips it is measured on is not an independent accuracy figure: the errors above are "
     "optimistic. Use --holdout, or film new clips, for a figure you can quote."
+)
+SWAPPED_NOTE = (
+    "Setup '%s': boardings and alightings look swapped against the hand count. Check --inside (after means the bus "
+    "interior is below, or right of, the line)."
 )
 
 # Posição, eixo, lado de dentro e faixa: tudo o que define a linha de contagem.
@@ -42,7 +49,7 @@ LineSetting = namedtuple("LineSetting", "position axis inside margin")
 # Uma linha do manifesto, já conferida.
 Clip = namedtuple("Clip", "row video path condition setup manual_in manual_out overrides notes")
 # O que o detector guardou de um vídeo.
-Recording = namedtuple("Recording", "boxes fps width height model threshold")
+Recording = namedtuple("Recording", "boxes fps width height model threshold digest")
 
 
 class ManifestError(Exception):
@@ -71,49 +78,99 @@ def _count(text: str, column: str, where: str) -> int:
 
 def _number(text: str, column: str, where: str) -> float:
     try:
-        return float(text)
+        value = float(text.replace(",", "."))  # planilha em português escreve 0,55
     except ValueError:
+        value = float("nan")
+    if math.isnan(value) or math.isinf(value):
         raise ManifestError("%s: '%s' must be a number, got '%s'." % (where, column, text))
+    return value
+
+
+def _manifest_text(path: str) -> str:
+    """O manifesto como texto. O Excel grava em UTF-8 com marca, em UTF-16 ou em Windows-1252, conforme a opção."""
+    try:
+        with io.open(path, "rb") as handle:
+            raw = handle.read()
+    except OSError as error:
+        raise ManifestError("Could not read the manifest %s: %s" % (path, error))
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return raw.decode("utf-16", "replace")
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", "replace")
+
+
+def _manifest_rows(path: str) -> List[Tuple[int, Dict[str, str]]]:
+    """As linhas do manifesto, cada uma com o número dela no arquivo. Confere o cabeçalho e o formato."""
+    text = _manifest_text(path)
+    first = ([line for line in text.splitlines() if line.strip()] or [""])[0]
+    delimiter = max(DELIMITERS, key=first.count)
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
+    known = REQUIRED_COLUMNS + OPTIONAL_COLUMNS
+    header = None  # type: Optional[List[str]]
+    rows = []  # type: List[Tuple[int, Dict[str, str]]]
+    try:
+        for cells in reader:
+            if not any(cell.strip() for cell in cells):
+                continue  # linha em branco, ou só separadores
+            if header is None:
+                header = [cell.strip().lower() for cell in cells]
+                missing = [name for name in REQUIRED_COLUMNS if name not in header]
+                if missing:
+                    raise ManifestError(
+                        "Manifest %s is missing the column(s): %s. The first line names the columns, for example: "
+                        "video,boarded,alighted,condition,setup" % (path, ", ".join(missing))
+                    )
+                unknown = [name for name in header if name and name not in known]
+                if unknown:
+                    raise ManifestError("Manifest %s has unknown column(s): %s. Known columns: %s." % (path, ", ".join(unknown), ", ".join(known)))
+                repeated = sorted({name for name in header if name and header.count(name) > 1})
+                if repeated:
+                    raise ManifestError("Manifest %s repeats the column(s): %s." % (path, ", ".join(repeated)))
+                continue
+            if any(cell.strip() for cell in cells[len(header):]):
+                raise ManifestError(
+                    "Manifest row %d has more cells than the header (%d against %d). In a comma-separated file a decimal "
+                    "comma splits a number in two: write 0.55." % (reader.line_num, len(cells), len(header))
+                )
+            row = {name: (cells[index] if index < len(cells) else "") for index, name in enumerate(header) if name}
+            rows.append((reader.line_num, row))
+    except csv.Error as error:
+        raise ManifestError("Manifest %s, line %d: %s" % (path, reader.line_num, error))
+    if header is None:
+        raise ManifestError("Manifest %s is empty." % path)
+    if not rows:
+        raise ManifestError("Manifest %s has no rows." % path)
+    return rows
 
 
 def read_manifest(path: str) -> List[Clip]:
     """Lê e confere o manifesto inteiro. Qualquer problema levanta ManifestError, com a linha."""
-    try:
-        with io.open(path, newline="", encoding="utf-8-sig") as handle:
-            reader = csv.DictReader(handle)
-            header = [name.strip() for name in (reader.fieldnames or [])]
-            missing = [name for name in REQUIRED_COLUMNS if name not in header]
-            if missing:
-                raise ManifestError("Manifest %s is missing the column(s): %s." % (path, ", ".join(missing)))
-            rows = []
-            for line_number, raw in enumerate(reader, start=2):
-                rows.append((line_number, {(key or "").strip(): value for key, value in raw.items()}))
-    except (OSError, UnicodeDecodeError) as error:
-        raise ManifestError("Could not read the manifest %s: %s" % (path, error))
-    if not rows:
-        raise ManifestError("Manifest %s has no rows." % path)
+    rows = _manifest_rows(path)
 
     folder = os.path.dirname(os.path.abspath(path))
     clips = []  # type: List[Clip]
+    seen = {}  # type: Dict[Tuple[str, Tuple[Tuple[str, object], ...]], int]
     for line_number, row in rows:
         video = _text(row, "video")
         where = "Manifest row %d (%s)" % (line_number, video or "no video")
         if not video:
             raise ManifestError("%s: 'video' is empty." % where)
-        full = os.path.join(folder, video)
+        full = os.path.normpath(os.path.join(folder, video))
         if not os.path.isfile(full):
             raise ManifestError("%s: video file not found: %s" % (where, full))
         manual_in = _count(_text(row, "boarded"), "boarded", where)
         manual_out = _count(_text(row, "alighted"), "alighted", where)
         overrides = {}  # type: Dict[str, object]
         if _text(row, "axis"):
-            if _text(row, "axis") not in ("x", "y"):
+            if _text(row, "axis").lower() not in ("x", "y"):
                 raise ManifestError("%s: 'axis' must be x or y." % where)
-            overrides["axis"] = _text(row, "axis")
+            overrides["axis"] = _text(row, "axis").lower()
         if _text(row, "inside"):
-            if _text(row, "inside") not in ("after", "before"):
+            if _text(row, "inside").lower() not in ("after", "before"):
                 raise ManifestError("%s: 'inside' must be after or before." % where)
-            overrides["inside"] = _text(row, "inside")
+            overrides["inside"] = _text(row, "inside").lower()
         if _text(row, "line"):
             value = _number(_text(row, "line"), "line", where)
             if not 0.0 < value < 1.0:
@@ -124,6 +181,14 @@ def read_manifest(path: str) -> List[Clip]:
             if value < 0:
                 raise ManifestError("%s: 'margin' must not be negative." % where)
             overrides["margin"] = value
+        # o mesmo vídeo com a mesma linha, duas vezes, contaria cada passagem em dobro
+        same = (os.path.normcase(full), tuple(sorted(overrides.items())))
+        if same in seen:
+            raise ManifestError(
+                "%s: the same video with the same line is already in row %d, so each passage would be counted twice. "
+                "Remove one of the rows, or give them different lines." % (where, seen[same])
+            )
+        seen[same] = line_number
         clips.append(
             Clip(
                 line_number,
@@ -156,7 +221,16 @@ def _cache_names(path: str, model: str, threshold: float) -> Tuple[str, str]:
     return prefix, "%s_%s.json" % (prefix, full)
 
 
-def _parse_recording(data: object, path: str, model: Optional[str], threshold: float) -> Optional[Recording]:
+def file_digest(path: str) -> str:
+    """Resumo do conteúdo do arquivo do modelo: um modelo trocado com o mesmo nome não reaproveita caixas antigas."""
+    digest = hashlib.sha256()
+    with io.open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _parse_recording(data: object, path: str, model: Optional[str], threshold: float, digest: Optional[str]) -> Optional[Recording]:
     """Confere um cache lido do disco. None se não serve (outro vídeo, modelo, limiar, ou arquivo estragado)."""
     try:
         assert isinstance(data, dict)
@@ -165,20 +239,28 @@ def _parse_recording(data: object, path: str, model: Optional[str], threshold: f
             return None
         if float(data["threshold"]) != float(threshold) or (model is not None and data["model"] != model):
             return None
+        if digest is not None and data.get("model_sha256") != digest:
+            return None
         frames = [[(float(b[0]), float(b[1]), float(b[2]), float(b[3])) for b in frame] for frame in data["boxes"]]
-        return Recording(frames, float(data["fps"]), int(data["width"]), int(data["height"]), str(data["model"]), float(data["threshold"]))
+        fps = float(data["fps"])
+        if not frames or not fps > 0:
+            return None
+        return Recording(frames, fps, int(data["width"]), int(data["height"]), str(data["model"]), float(data["threshold"]), str(data.get("model_sha256") or ""))
     except (AssertionError, KeyError, TypeError, ValueError, IndexError):
         return None
 
 
-def load_cache(cache_dir: str, path: str, model: Optional[str], threshold: float) -> Optional[Recording]:
-    """O cache válido do vídeo, ou None. Sem `model`, aceita o de qualquer modelo, se só houver um."""
+def load_cache(cache_dir: str, path: str, model: Optional[str], threshold: float, digest: Optional[str] = None) -> Optional[Recording]:
+    """O cache válido do vídeo, ou None. Sem `model`, aceita o de qualquer modelo, se só houver um.
+
+    `digest` é o resumo do arquivo do modelo passado na linha de comando: com ele, só serve o cache feito com esse arquivo.
+    """
     prefix, _ = _cache_names(path, model or "", threshold)
     found = []  # type: List[Recording]
-    for candidate in sorted(glob.glob(os.path.join(cache_dir, prefix + "_*.json"))):
+    for candidate in sorted(glob.glob(os.path.join(glob.escape(cache_dir), prefix + "_*.json"))):
         try:
             with io.open(candidate, encoding="utf-8") as handle:
-                recording = _parse_recording(json.load(handle), path, model, threshold)
+                recording = _parse_recording(json.load(handle), path, model, threshold, digest)
         except (OSError, ValueError):
             continue
         if recording is not None:
@@ -198,6 +280,7 @@ def save_cache(cache_dir: str, path: str, recording: Recording) -> None:
         "size": key[1],
         "mtime_ns": key[2],
         "model": recording.model,
+        "model_sha256": recording.digest,
         "threshold": recording.threshold,
         "fps": recording.fps,
         "frame_count": len(recording.boxes),
@@ -213,7 +296,7 @@ def save_cache(cache_dir: str, path: str, recording: Recording) -> None:
     os.replace(temporary, target)
 
 
-def detect_video(path: str, detector, source_factory: Callable[[str], object], model: str, threshold: float) -> Recording:
+def detect_video(path: str, detector, source_factory: Callable[[str], object], model: str, threshold: float, digest: str = "") -> Recording:
     """Roda o detector em todos os quadros do vídeo (sem ritmo, sem pular) e guarda só as caixas."""
     source = source_factory(path)
     frames = []  # type: List[List[Box]]
@@ -229,7 +312,8 @@ def detect_video(path: str, detector, source_factory: Callable[[str], object], m
         source.close()  # type: ignore
     if not frames:
         raise RuntimeError("The video has no frames: %s" % path)
-    return Recording(frames, float(getattr(source, "fps", 30.0)), width, height, model, threshold)
+    fps = float(getattr(source, "fps", 30.0) or 30.0)
+    return Recording(frames, fps if fps > 0 else 30.0, width, height, model, threshold, digest)
 
 
 # ---------------------------------------------------------------- contagem
@@ -286,6 +370,27 @@ def _percent(automatic: int, manual: int) -> Optional[float]:
     return None if manual == 0 else abs(automatic - manual) * 100.0 / manual
 
 
+def _miscounts(items: Sequence[Dict[str, object]]) -> int:
+    """Soma, vídeo a vídeo e nas duas direções, de quanto a contagem automática errou. Aqui falta e sobra não se cancelam."""
+    return sum(
+        abs(int(item["auto_in"]) - int(item["manual_in"])) + abs(int(item["auto_out"]) - int(item["manual_out"]))  # type: ignore
+        for item in items
+    )
+
+
+def looks_swapped(manual: Sequence[Tuple[int, int]], straight: int, swapped: int) -> bool:
+    """O lado de dentro parece invertido? `straight` é o erro como está; `swapped`, trocando embarques por desembarques.
+
+    Só responde quando a contagem à mão tem um sentido claro. Com entradas e saídas quase iguais, a troca muda pouco
+    os números e não dá para separar lado invertido de erro de contagem.
+    """
+    passages = sum(boarded + alighted for boarded, alighted in manual)
+    one_way = sum(abs(boarded - alighted) for boarded, alighted in manual)
+    if one_way < 2 or one_way * 4 < passages:
+        return False
+    return swapped * 2 < straight and straight - swapped >= one_way
+
+
 def _row(name: str, items: Sequence[Dict[str, object]]) -> Dict[str, object]:
     manual_in = sum(int(item["manual_in"]) for item in items)  # type: ignore
     manual_out = sum(int(item["manual_out"]) for item in items)  # type: ignore
@@ -300,6 +405,7 @@ def _row(name: str, items: Sequence[Dict[str, object]]) -> Dict[str, object]:
         "auto_out": auto_out,
         "error_in_percent": _percent(auto_in, manual_in),
         "error_out_percent": _percent(auto_out, manual_out),
+        "abs_error_percent": None if manual_in + manual_out == 0 else _miscounts(items) * 100.0 / (manual_in + manual_out),
         "diff_in": auto_in - manual_in,
         "diff_out": auto_out - manual_out,
         "net_drift": (auto_in - auto_out) - (manual_in - manual_out),
@@ -327,15 +433,16 @@ COLUMNS = (
     ("auto_out", "Auto out"),
     ("error_in_percent", "Error in"),
     ("error_out_percent", "Error out"),
+    ("abs_error_percent", "Abs error"),
     ("diff_in", "Diff in"),
     ("diff_out", "Diff out"),
     ("net_drift", "Net drift"),
 )
-VIDEO_COLUMNS = (("fps", "Frames/s"), ("frames", "Frames"), ("resolution", "Resolution"), ("duration_s", "Duration (s)"))
+VIDEO_COLUMNS = (("fps", "Frames/s"), ("frames", "Frames"), ("resolution", "Resolution"), ("duration_s", "Duration (s)"), ("line", "Line"))
 
 
 def _cell(key: str, value: object) -> str:
-    if key.startswith("error_"):
+    if key.endswith("_percent"):
         return "n/a" if value is None else "%.1f%%" % value  # type: ignore
     if key.startswith("diff_") or key == "net_drift":
         return "%+d" % value if value else "0"  # type: ignore
@@ -440,12 +547,12 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 
     parser.add_argument("--line", type=float, default=0.5, help="position of the counting line, 0 to 1 (default: 0.5)")
     parser.add_argument("--axis", choices=("x", "y"), help="y: horizontal line; x: vertical line (default: y; with --sweep, tries both)")
-    parser.add_argument("--inside", choices=("after", "before"), help="side of the bus interior (default: after; with --sweep, tries both)")
+    parser.add_argument("--inside", choices=("after", "before"), default="after", help="side of the bus interior: after = below or right of the line (default: after). --sweep does not try the other side")
     parser.add_argument("--margin", type=float, default=0.05, help="half width of the band around the line (default: 0.05)")
     parser.add_argument("--max-distance", type=float, default=0.2, help="how far a person may move between two frames, 0 to 1 (default: 0.2)")
     parser.add_argument("--max-missed", type=int, default=8, help="frames a person may go undetected before being forgotten (default: 8)")
 
-    parser.add_argument("--sweep", action="store_true", help="try the line from 0.20 to 0.80 on both axes and sides, and pick the best per setup")
+    parser.add_argument("--sweep", action="store_true", help="try the line from 0.20 to 0.80 on both axes, and pick the best per setup")
     parser.add_argument("--holdout", action="store_true", help="cross-validation: tune the line on the other clips of the setup and count each clip with it (implies --sweep)")
     parser.add_argument("--stride", type=int, default=1, help="replay only every Nth frame, to see what a lower frame rate does (default: 1)")
     parser.add_argument("--cache", help="folder of the saved detections (default: .validate-cache beside the manifest)")
@@ -462,6 +569,12 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         parser.error("--threshold must be between 0 and 1")
     if args.max_missed < 0:
         parser.error("--max-missed must not be negative")
+    if not args.max_distance > 0:
+        parser.error("--max-distance must be more than 0")
+    if not 0.0 < args.line < 1.0:
+        parser.error("--line must be between 0 and 1")
+    if not 0.0 <= args.margin < 0.5:
+        parser.error("--margin must be 0 or more and less than 0.5")
     return args
 
 
@@ -479,7 +592,7 @@ def _default_source(path: str):
 
 def _setting_for(clip: Clip, args: argparse.Namespace) -> LineSetting:
     """A linha de um vídeo fora da varredura: a da linha de comando, com o que o manifesto trocar."""
-    values = {"position": args.line, "axis": args.axis or "y", "inside": args.inside or "after", "margin": args.margin}
+    values = {"position": args.line, "axis": args.axis or "y", "inside": args.inside, "margin": args.margin}
     values.update(clip.overrides)
     return LineSetting(values["position"], values["axis"], values["inside"], values["margin"])  # type: ignore
 
@@ -497,32 +610,38 @@ def run(
     clips = read_manifest(args.manifest)
     if args.sweep and any(clip.overrides for clip in clips):
         raise ManifestError("The manifest sets axis, line, inside or margin on some rows; that cannot be combined with --sweep or --holdout.")
-    # confere as linhas antes de qualquer trabalho
-    for clip in clips:
+    # confere as linhas antes de qualquer trabalho; na varredura a linha vem das candidatas
+    for clip in [] if args.sweep else clips:
         setting = _setting_for(clip, args)
         try:
             LineCounter(setting.position, setting.axis, setting.inside, setting.margin)
         except ValueError as error:
             raise ManifestError("Manifest row %d (%s): %s." % (clip.row, clip.video, error))
     axes = (args.axis,) if args.axis else SWEEP_AXES
-    insides = (args.inside,) if args.inside else SWEEP_INSIDES
-    candidates = sweep_settings(args.margin, axes, insides) if args.sweep else []
+    # o lado de dentro é um fato da instalação, não um ajuste: a varredura não o escolhe
+    candidates = sweep_settings(args.margin, axes, (args.inside,)) if args.sweep else []
     if args.sweep and not candidates:
         raise ManifestError("--margin %s leaves no room for any line position between 0.20 and 0.80." % args.margin)
 
     if args.output:
+        if os.path.isdir(args.output):
+            raise ManifestError("Could not write %s: it is a folder. Give a file name." % args.output)
         folder = os.path.dirname(os.path.abspath(args.output))
         if not os.path.isdir(folder):
             raise ManifestError("Could not write %s: the folder does not exist." % args.output)
     cache_dir = args.cache or os.path.join(os.path.dirname(os.path.abspath(args.manifest)), DEFAULT_CACHE_FOLDER)
     model_name = os.path.basename(args.model) if args.model else None
-    # o mesmo arquivo pode aparecer em várias linhas: a detecção é por arquivo, não por linha
+    try:
+        model_digest = file_digest(args.model) if args.model and os.path.isfile(args.model) else None
+    except OSError as error:
+        raise ManifestError("Could not read the model %s: %s" % (args.model, error))
+    # o mesmo arquivo pode aparecer em várias linhas, cada uma com a sua linha de contagem: a detecção é por arquivo
     by_path = {}  # type: Dict[str, Recording]
     missing = []  # type: List[Clip]
     for clip in clips:
         if clip.path in by_path or any(other.path == clip.path for other in missing):
             continue
-        recording = load_cache(cache_dir, clip.path, model_name, args.threshold)
+        recording = load_cache(cache_dir, clip.path, model_name, args.threshold, model_digest)
         if recording is None:
             missing.append(clip)
         else:
@@ -541,10 +660,13 @@ def run(
         for number, clip in enumerate(missing, start=1):
             print("Detecting %d of %d: %s" % (number, len(missing), clip.video), file=sys.stderr)
             try:
-                recording = detect_video(clip.path, detector, source_factory, model_name or "", args.threshold)
+                recording = detect_video(clip.path, detector, source_factory, model_name or "", args.threshold, model_digest or "")
             except (RuntimeError, ImportError, OSError, ValueError) as error:
                 raise ManifestError("Manifest row %d (%s): %s" % (clip.row, clip.video, error))
-            save_cache(cache_dir, clip.path, recording)
+            try:
+                save_cache(cache_dir, clip.path, recording)
+            except OSError as error:
+                raise ManifestError("Could not save the detections in %s: %s" % (cache_dir, error))
             by_path[clip.path] = recording
     recordings = {clip.row: by_path[clip.path] for clip in clips}  # type: Dict[int, Recording]
 
@@ -558,20 +680,36 @@ def run(
     counted = []  # type: List[Clip]
 
     if not args.sweep:
-        settings_lines.append("Counting line: " + _describe(_setting_for(clips[0], args)) + (" (some rows set their own line)" if any(c.overrides for c in clips) else ""))
+        base = LineSetting(args.line, args.axis or "y", args.inside, args.margin)
+        settings_lines.append("Counting line: " + _describe(base) + (" (some rows set their own line: see --per-video)" if any(c.overrides for c in clips) else ""))
         for clip in clips:
             used[clip.row] = _setting_for(clip, args)
         counted = list(clips)
+        repeated = sorted({clip.video for clip in clips if sum(1 for other in clips if other.path == clip.path) > 1})
+        if repeated:
+            notes.append(
+                "In more than one row, each with its own line: %s. The totals count the passages of these clips once per row."
+                % ", ".join(repeated)
+            )
     else:
         # contagem de cada vídeo em cada linha candidata, uma vez só
         grid = {clip.row: {setting: count(clip, setting) for setting in candidates} for clip in clips}
         setups = {}  # type: Dict[str, List[Clip]]
         for clip in clips:
             setups.setdefault(clip.setup, []).append(clip)
-        settings_lines.append("Sweep: line %.2f to %.2f, axes %s, inside %s (margin %.2f)" % (SWEEP_POSITIONS[0], SWEEP_POSITIONS[-1], "/".join(axes), "/".join(insides), args.margin))
+        settings_lines.append("Sweep: line %.2f to %.2f, axes %s, inside %s (margin %.2f)" % (SWEEP_POSITIONS[0], SWEEP_POSITIONS[-1], "/".join(axes), args.inside, args.margin))
 
         def tune(group: Sequence[Clip]) -> Tuple[LineSetting, int]:
             return choose_setting(candidates, [grid[c.row] for c in group], [(c.manual_in, c.manual_out) for c in group])
+
+        for name in sorted(setups):
+            # com o lado de dentro trocado, cada linha daria os mesmos números com embarques e desembarques invertidos
+            swapped = min(
+                sum(abs(grid[c.row][setting][1] - c.manual_in) + abs(grid[c.row][setting][0] - c.manual_out) for c in setups[name])
+                for setting in candidates
+            )
+            if looks_swapped([(c.manual_in, c.manual_out) for c in setups[name]], tune(setups[name])[1], swapped):
+                notes.append(SWAPPED_NOTE % name)
 
         if args.holdout:
             settings_lines.append("Cross-validation: each clip is counted with the line tuned on the other clips of its setup.")
@@ -581,8 +719,8 @@ def run(
                     notes.append("Setup '%s' has a single clip (%s): no cross-validation possible, left out of the held-out total." % (name, group[0].video))
                     continue
                 for clip in group:
-                    others = [other for other in group if other is not clip]
-                    used[clip.row], _ = tune(others)
+                    # aqui nenhum arquivo se repete: linha própria não entra na varredura, e linha igual é recusada
+                    used[clip.row], _ = tune([other for other in group if other.row != clip.row])
                     counted.append(clip)
                     settings_lines.append("  %s / %s: %s" % (name, clip.video, _describe(used[clip.row])))
             if not counted:
@@ -598,8 +736,15 @@ def run(
             warnings.append(UNPAIRED_WARNING)
 
     if args.stride > 1:
-        settings_lines.append("Replaying every %d%s frame: a 30 frames/s clip is counted at about %.1f frames/s." % (args.stride, _ordinal(args.stride), 30.0 / args.stride))
+        rates = sorted({round(recordings[clip.row].fps, 1) for clip in counted})
+        recorded = "%.1f" % rates[0] if len(rates) == 1 else "%.1f to %.1f" % (rates[0], rates[-1])
+        replayed = "%.1f" % (rates[0] / args.stride) if len(rates) == 1 else "%.1f to %.1f" % (rates[0] / args.stride, rates[-1] / args.stride)
+        settings_lines.append(
+            "Replaying every %d%s frame: each clip is counted at its frame rate divided by %d (recorded at %s frames/s, counted at %s)."
+            % (args.stride, _ordinal(args.stride), args.stride, recorded, replayed)
+        )
     settings_lines.append("Tracker: max-distance %s, max-missed %d. Detection threshold %s." % (args.max_distance, args.max_missed, args.threshold))
+    settings_lines.append("Detections from the model: %s." % ", ".join(sorted({recordings[clip.row].model or "unknown" for clip in clips})))
 
     results = []  # type: List[Dict[str, object]]
     for clip in counted:
@@ -621,6 +766,15 @@ def run(
                 "line": _describe(used[clip.row]),
             }
         )
+    for name in [] if args.sweep else sorted({str(item["setup"]) for item in results}):
+        group_results = [item for item in results if item["setup"] == name]
+        swapped = sum(
+            abs(int(item["auto_in"]) - int(item["manual_out"])) + abs(int(item["auto_out"]) - int(item["manual_in"]))  # type: ignore
+            for item in group_results
+        )
+        hand = [(int(item["manual_in"]), int(item["manual_out"])) for item in group_results]  # type: ignore
+        if looks_swapped(hand, _miscounts(group_results), swapped):
+            notes.append(SWAPPED_NOTE % name)
     report = {
         "settings": settings_lines,
         "notes": notes,
@@ -649,17 +803,23 @@ def main(
         return 2
     assert report is not None
     text = render(report, args.format, args.per_video)
+    # terminal que não sabe escrever um caractere do manifesto: troca o caractere em vez de parar no meio
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure is not None:
+        reconfigure(errors="replace")
     if args.format == "csv":
         # o CSV fica só com a tabela; o resto vai para o erro padrão
         for line in list(report["settings"]) + list(report["notes"]) + ["WARNING: " + w for w in report["warnings"]]:  # type: ignore
             print(line, file=sys.stderr)
-    sys.stdout.write(text)
+    # o arquivo primeiro: se a saída padrão estiver ligada a um programa que parou de ler, o relatório já está gravado
     if args.output:
         try:
             with io.open(args.output, "w", encoding="utf-8", newline="") as handle:
                 handle.write(text)
-        except OSError:
-            print("error: could not write %s" % args.output, file=sys.stderr)
+        except OSError as error:
+            print("error: could not write %s: %s" % (args.output, error), file=sys.stderr)
+            code = 1
+    sys.stdout.write(text)
     return code
 
 
