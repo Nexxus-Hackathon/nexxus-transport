@@ -1,7 +1,9 @@
-# O Caddy fica na frente do app (docker compose, com o front em 127.0.0.1:8080) e cuida do HTTPS.
-# Cópia de /etc/caddy/Caddyfile da máquina da demo. Mudou aqui: copie para lá e rode "sudo systemctl reload caddy".
+# Exemplo completo de /etc/caddy/Caddyfile para uma máquina dedicada só a este projeto.
+# Em uma máquina que já tem /etc/caddy/Caddyfile com outros sites, NÃO copie este arquivo por cima:
+# acrescente ao arquivo existente só o bloco do domínio, apontando para a porta escolhida em WEB_PORT,
+# e NÃO acrescente o bloco `:80` (para não interferir nos outros sites).
 #
-# Troque exemplo.com pelo domínio do projeto. Com o registro A do domínio apontando direto para a máquina e as
+# Troque `exemplo.com` pelo domínio do projeto. Com o registro A do domínio apontando direto para a máquina e as
 # portas 80 e 443 abertas, o Caddy tira o certificado sozinho (Let's Encrypt).
 #
 # Com a Cloudflare na frente (proxy ligado, modo de SSL "Full"): acrescente "tls internal" dentro do bloco do
@@ -11,7 +13,7 @@ exemplo.com, www.exemplo.com {
 	reverse_proxy 127.0.0.1:8080
 }
 
-# Pelo IP da máquina, por HTTP: serve antes de o domínio estar apontado.
+# Pelo IP da máquina, por HTTP: use só em máquina dedicada, antes de o domínio estar apontado.
 :80 {
 	reverse_proxy 127.0.0.1:8080
 }

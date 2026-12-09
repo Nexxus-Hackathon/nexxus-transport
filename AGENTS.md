@@ -128,4 +128,4 @@ Quem avalia o projeto lê o código, os documentos, os commits, os pull requests
 - A linha, os pontos e os dois ônibus são de exemplo e moram em `packages/contract/src/fixtures/network.ts`. Posição e minutos até o ponto vêm da simulação do contrato; só a lotação pode vir de um contador de verdade. Ônibus sem contagem recente aparece com lotação simulada e marcado como tal.
 - A lotação de um ônibus é a soma das contagens recebidas, sem deixar o total ficar negativo. Evento com `id` repetido é ignorado, então o contador pode reenviar à vontade.
 - `VEHICLE_CAPACITY` troca lugares e capacidade de um ônibus sem mexer no código: serve para a demo com poucas pessoas passando por uma porta.
-- Na máquina da demo só o front é publicado para fora. A API (`127.0.0.1:3000`) só responde na própria máquina; o banco não publica porta.
+- Na máquina da demo só o front é publicado para fora, escutando só em 127.0.0.1 (`WEB_BIND`) atrás do Caddy; a API (`127.0.0.1:3000`) só responde na própria máquina e o banco não publica porta. O `deploy.sh` recusa subir sem `COUNTER_TOKEN`.

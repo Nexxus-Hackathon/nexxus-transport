@@ -6,6 +6,11 @@
 # É este arquivo que a máquina da demo usa (deploy/vm). Para desenvolver com recarga automática: docker-compose.dev.yml.
 #
 # O banco é uma peça opcional, ligada por COMPOSE_PROFILES no .env (ver .env.example).
+
+# Nome do projeto fixo, para não depender do nome da pasta: duas aplicações em pastas com o mesmo nome
+# dividiriam contêineres e volumes. COMPOSE_PROJECT_NAME no .env troca.
+name: nexxus-transport
+
 services:
   web:
     build:
@@ -17,7 +22,9 @@ services:
         # /api passa pelo nginx até o serviço `api`. Para outra API, use a URL completa.
         VITE_API_URL: ${VITE_API_URL:-/api}
     ports:
-      - "${WEB_PORT:-8080}:80"
+      # Na máquina da demo, com o Caddy na frente, use WEB_BIND=127.0.0.1. O padrão fica aberto na rede local,
+      # para abrir a tela do ponto no celular durante o desenvolvimento.
+      - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-8080}:80"
     depends_on:
       - api
     restart: unless-stopped
