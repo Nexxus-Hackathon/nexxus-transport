@@ -141,7 +141,6 @@ The variables live in the `.env` file at the root; the commented model is `.env.
 - If the camera disconnects, the counter stops and has to be started again. There is no reconnect and no service unit in the repository.
 - In English mode the names of the stops stay in Portuguese, because they are data.
 - The board has no battery clock: its time must be set, or it must reach the network, before counting.
-- The Coral Dev Board is listed as discontinued by resellers, and the Edge TPU software repositories (`pycoral`, `libedgetpu`) are archived. The counter also runs on a CPU with the same model, but its speed on another board has not been measured.
 - Positions and arrival times are simulated; only the occupancy can come from a real device.
 - The occupancy of a bus is the running sum of boardings minus alightings since the last reset, so a counting error stays until then. There is no way yet to set a single bus back to zero at the terminal.
 - The SMS is shown as text on the panel. No message is sent.
