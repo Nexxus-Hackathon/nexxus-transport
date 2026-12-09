@@ -28,7 +28,7 @@ export interface FeedJson {
       vehicle: { id: string; label: string };
       /** Segundos desde 1970 (UTC). */
       timestamp: number;
-      /** Ausentes quando o contador do ônibus parou de enviar: sem dado é melhor que dado velho. */
+      /** Ausentes quando o ônibus não tem contador ou o contador parou de enviar: o feed só leva lotação medida e recente. */
       occupancyStatus?: OccupancyStatus;
       occupancyPercentage?: number;
     };
@@ -36,6 +36,9 @@ export interface FeedJson {
 }
 
 const seconds = (ms: number): number => Math.floor(ms / 1000);
+
+/** A lotação entra no feed só quando veio de um contador e é recente: a simulada serve às telas, que a marcam como tal. */
+const measured = (occupancy: VehicleOccupancy): boolean => occupancy.source === "camera" && !occupancy.stale;
 
 export function buildFeed(occupancies: VehicleOccupancy[], nowMs: number): FeedJson {
   return {
@@ -46,7 +49,7 @@ export function buildFeed(occupancies: VehicleOccupancy[], nowMs: number): FeedJ
         trip: { routeId: occupancy.vehicle.routeId },
         vehicle: { id: occupancy.vehicle.id, label: occupancy.vehicle.label },
         timestamp: occupancy.updatedAt ? seconds(Date.parse(occupancy.updatedAt)) : seconds(nowMs),
-        ...(occupancy.stale ? {} : { occupancyStatus: occupancy.status, occupancyPercentage: occupancy.percent }),
+        ...(measured(occupancy) ? { occupancyStatus: occupancy.status, occupancyPercentage: occupancy.percent } : {}),
       },
     })),
   };
