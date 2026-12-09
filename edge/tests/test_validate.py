@@ -92,11 +92,23 @@ class Workshop(object):
         self.sources_made += 1
         return FakeSource(self.clips[os.path.basename(path)], self.fps)
 
+    def _real_models(self, arguments):
+        """O modelo passado precisa existir como arquivo: cria um vazio na pasta (nomes que começam com 'missing' ficam de fora)."""
+        arguments = list(arguments)
+        for index, value in enumerate(arguments[:-1]):
+            if value == "--model" and not arguments[index + 1].startswith("missing"):
+                target = os.path.join(self.dir, "models", os.path.basename(arguments[index + 1]))
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                open(target, "ab").close()
+                arguments[index + 1] = target
+        return arguments
+
     def run(self, *arguments):
         """Roda a linha de comando. Devolve (código, o que saiu, o que foi para o erro padrão)."""
         out, err = io.StringIO(), io.StringIO()
         if self.default_model and "--model" not in arguments and "--manifest" in arguments:
             arguments = arguments + ("--model", self.default_model)
+        arguments = self._real_models(arguments)
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
                 code = validate.main(list(arguments), self.detector_factory, self.source_factory)
@@ -209,6 +221,36 @@ class CacheTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("--model", err)
         self.assertEqual(self.shop.sources_made, 0)
+
+    def test_unusable_model_is_a_clear_error(self):
+        """Deteccao uma vez por video: modelo ausente ou que não carrega dá mensagem clara e código 2"""
+        code, _, err = self.shop.run("--manifest", self.manifest, "--model", "missing.tflite")
+        self.assertEqual(code, 2)
+        self.assertIn("Model file not found", err)
+
+        def broken(model, threshold, edgetpu):
+            raise ImportError("No TensorFlow Lite runtime found")
+
+        self.shop.detector_factory = broken
+        code, _, err = self.shop.run("--manifest", self.manifest, "--model", "m.tflite")
+        self.assertEqual(code, 2)
+        self.assertIn("Could not load the model", err)
+        self.assertEqual(self.shop.sources_made, 0)
+
+    def test_unwritable_output_is_a_clear_error_before_detection(self):
+        """Saida para colar: --output numa pasta que não existe falha antes de detectar"""
+        target = os.path.join(self.shop.dir, "nope", "o.txt")
+        code, _, err = self.shop.run("--manifest", self.manifest, "--output", target)
+        self.assertEqual(code, 2)
+        self.assertIn("folder does not exist", err)
+        self.assertEqual(self.shop.sources_made, 0)
+
+    def test_same_video_in_several_rows_is_detected_once(self):
+        """Deteccao uma vez por video: o mesmo arquivo em duas linhas é detectado uma vez"""
+        manifest = self.shop.manifest(["a.mp4,1,0,dia,s", "a.mp4,1,0,noite,s"])
+        data = self.shop.report("--manifest", manifest, "--format", "json")
+        self.assertEqual(self.shop.sources_made, 1)
+        self.assertEqual(self.shop.detectors_made, 1)
 
     def test_cache_folder_can_be_chosen(self):
         """Deteccao uma vez por video: a pasta do cache pode ser escolhida"""

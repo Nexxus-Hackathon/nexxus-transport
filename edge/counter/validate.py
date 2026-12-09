@@ -510,30 +510,43 @@ def run(
     if args.sweep and not candidates:
         raise ManifestError("--margin %s leaves no room for any line position between 0.20 and 0.80." % args.margin)
 
+    if args.output:
+        folder = os.path.dirname(os.path.abspath(args.output))
+        if not os.path.isdir(folder):
+            raise ManifestError("Could not write %s: the folder does not exist." % args.output)
     cache_dir = args.cache or os.path.join(os.path.dirname(os.path.abspath(args.manifest)), DEFAULT_CACHE_FOLDER)
     model_name = os.path.basename(args.model) if args.model else None
-    recordings = {}  # type: Dict[int, Recording]
+    # o mesmo arquivo pode aparecer em várias linhas: a detecção é por arquivo, não por linha
+    by_path = {}  # type: Dict[str, Recording]
     missing = []  # type: List[Clip]
     for clip in clips:
+        if clip.path in by_path or any(other.path == clip.path for other in missing):
+            continue
         recording = load_cache(cache_dir, clip.path, model_name, args.threshold)
         if recording is None:
             missing.append(clip)
         else:
-            recordings[clip.row] = recording
+            by_path[clip.path] = recording
     if missing and not args.model:
         raise ManifestError(
             "--model is required: no valid saved detections for %s." % ", ".join("row %d (%s)" % (clip.row, clip.video) for clip in missing)
         )
+    if missing and not os.path.isfile(args.model):
+        raise ManifestError("Model file not found: %s" % args.model)
     if missing:
-        detector = detector_factory(args.model, args.threshold, args.edgetpu)
+        try:
+            detector = detector_factory(args.model, args.threshold, args.edgetpu)
+        except (ImportError, OSError, ValueError) as error:
+            raise ManifestError("Could not load the model %s: %s" % (args.model, error))
         for number, clip in enumerate(missing, start=1):
             print("Detecting %d of %d: %s" % (number, len(missing), clip.video), file=sys.stderr)
             try:
                 recording = detect_video(clip.path, detector, source_factory, model_name or "", args.threshold)
-            except RuntimeError as error:
+            except (RuntimeError, ImportError, OSError, ValueError) as error:
                 raise ManifestError("Manifest row %d (%s): %s" % (clip.row, clip.video, error))
             save_cache(cache_dir, clip.path, recording)
-            recordings[clip.row] = recording
+            by_path[clip.path] = recording
+    recordings = {clip.row: by_path[clip.path] for clip in clips}  # type: Dict[int, Recording]
 
     def count(clip: Clip, setting: LineSetting) -> Tuple[int, int]:
         return count_boxes(recordings[clip.row].boxes, setting, args.max_distance, args.max_missed, args.stride)
@@ -642,8 +655,11 @@ def main(
             print(line, file=sys.stderr)
     sys.stdout.write(text)
     if args.output:
-        with io.open(args.output, "w", encoding="utf-8", newline="") as handle:
-            handle.write(text)
+        try:
+            with io.open(args.output, "w", encoding="utf-8", newline="") as handle:
+                handle.write(text)
+        except OSError:
+            print("error: could not write %s" % args.output, file=sys.stderr)
     return code
 
 
