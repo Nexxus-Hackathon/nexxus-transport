@@ -44,7 +44,7 @@ apps/api            NestJS. Responde no formato do contrato. Contagens em memór
 apps/web            React + Vite + TypeScript. O front: painel da operadora e tela do ponto
 edge/               Contador a bordo, em Python: detector, rastreador, linha de contagem, fila em disco e envio. Ver edge/README.md
 deploy/vm/          Caddyfile e script de deploy da máquina que serve a demo pública. Ver docs/DEPLOY.md
-docs/               Deploy, capturas de tela do README e o modelo de README do projeto
+docs/               Guia de deploy e capturas de tela do README
 .agents/skills/     Skills do time no formato SKILL.md, lidas por Codex, Antigravity e outros agentes
 .claude/skills/     Uma entrada por skill de .agents/skills/, só para o Claude Code achá-la
 .github/workflows/  CI rápido em todo PR (tipos, testes e build), Docker só quando a infra muda, e deploy por SSH
@@ -125,7 +125,7 @@ Quem avalia o projeto lê o código, os documentos, os commits, os pull requests
 - O Docker de desenvolvimento guarda `node_modules` num volume. Mudou dependência e algo ficou estranho: `docker compose -f docker-compose.dev.yml down -v` e suba de novo.
 - Sem `DATABASE_URL`, os dados ficam em memória e somem quando a API reinicia (em desenvolvimento, a cada arquivo da API salvo).
 - A tabela do banco é criada pela própria API ao subir (`counts.store.ts`). Mudou uma coluna, a tabela antiga não muda sozinha: em desenvolvimento, `down -v` apaga o banco; na máquina da demo, altere a tabela à mão.
-- A linha, os pontos e os dois ônibus são de exemplo e moram em `packages/contract/src/fixtures/network.ts`. Posição e minutos até o ponto vêm da simulação do contrato; só a lotação pode vir de um contador de verdade. Ônibus sem contagem recente aparece com lotação simulada e marcado como tal.
+- A linha, os pontos e os dois ônibus são de exemplo e moram em `packages/contract/src/fixtures/network.ts`. Posição e minutos até o ponto vêm da simulação do contrato; só a lotação pode vir de um contador de verdade. Ônibus que nunca enviou contagem aparece com lotação simulada e marcado como tal; ônibus cujo contador parou de enviar aparece como "sem dado recente".
 - A lotação de um ônibus é a soma das contagens recebidas, sem deixar o total ficar negativo. Evento com `id` repetido é ignorado, então o contador pode reenviar à vontade.
 - `VEHICLE_CAPACITY` troca lugares e capacidade de um ônibus sem mexer no código: serve para a demo com poucas pessoas passando por uma porta.
 - Na máquina da demo só o front é publicado para fora. A API (`127.0.0.1:3000`) só responde na própria máquina; o banco não publica porta.
