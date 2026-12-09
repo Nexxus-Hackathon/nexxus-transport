@@ -32,9 +32,8 @@ Measured on 26 and 29 November and 2 December 2026 on a Coral Dev Board (Mendel 
 | Detection only (SSD MobileNet v2, 300x300), per frame | 14.7 ms (about 68 frames/s) | 285.6 ms (about 3.5 frames/s) |
 | Whole counter on the OpenCV sample video (795 frames, 768x576), sending to the API | 27.7 frames/s | 3.3 frames/s |
 | Live USB webcam (640x480), sending to the API with PostgreSQL | 22.9 frames/s in good light, 10.6 frames/s in a dimmer room | not measured |
-| Corridor clip (64 s, 360x640, 15 frames/s, one person at a time), vertical line | 4 entries and 5 exits, equal to the hand count (33.8 frames/s) | the same result on a laptop CPU |
 
-This clip shows that the chain works; it is not an accuracy figure. The steps to repeat it are in [`edge/README.md`](edge/README.md).
+On a 64-second corridor clip with one person passing at a time, the board with the Edge TPU and a laptop CPU both counted 4 entries and 5 exits, equal to the hand count. The clip shows that the chain works; it is not an accuracy figure. The steps to repeat the measurements are in [`edge/README.md`](edge/README.md).
 
 ## How to run
 
@@ -138,7 +137,7 @@ The variables live in the `.env` file at the root; the commented model is `.env.
 ## Limitations
 
 - Counting accuracy at a doorway or a bus door has not been measured. The counter has run on the board with recorded video and live with a USB webcam indoors, not inside a bus.
-- In dim light the frame rate fell to about 10 frames/s, probably because the camera takes longer per frame in low light (not confirmed).
+- In a dimmer room the live webcam delivered about 10 frames/s, against about 23 in good light.
 - If the camera disconnects, the counter stops and has to be started again. There is no reconnect and no service unit in the repository.
 - The GTFS-Realtime feed also carries the simulated occupancy of a bus that has no counter, with no marker saying it is simulated.
 - In English mode the names of stops, buses and the route stay in Portuguese, because they are data.

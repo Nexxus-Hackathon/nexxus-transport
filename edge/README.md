@@ -139,8 +139,8 @@ The log prints the frames per second every ten seconds.
 
 - With the accelerator, the limit becomes reading and resizing the video on the CPU.
 - Board temperature on the video run: 52 C idle, 62 C before and 64 C after the accelerated run. The fan starts at 65 C.
-- During the video run two uploads failed ("connection reset", "timed out"). The offline queue delivered every
-  event later, with no loss and no duplicate.
+- During the accelerated video run two uploads failed ("connection reset", "timed out"). The offline queue
+  delivered every event afterwards.
 - Corridor clip, 64 s, 360x640 at 15 frames/s, people walking toward and away from the camera one at a time, vertical
   line (`--axis x --line 0.6 --inside after`): the board with the Edge TPU and a laptop on CPU both counted 4 entries
   and 5 exits, equal to the hand count. The board ran it at 33.8 frames/s. It is one clip with few people, one at a
@@ -159,7 +159,7 @@ network, camera or model, and finish in under a second. The test names are the s
 
 | | |
 |---|---|
-| Tracker, line, events, queue and upload | 30 automated tests. They pass on the board's Python 3.7.3 |
+| Tracker, line, events, queue and upload | Automated tests (`unittest`). The 30 tests passed on the board's Python 3.7.3 on 29 November 2026 |
 | Python 3.7 compatibility | CI runs the tests and checks the code statically with `vermin` for 3.7 and newer |
 | Detector | Run on the board with the Edge TPU and on its CPU, and on a laptop CPU, with the model above and the OpenCV sample video: people are found and counted |
 | Whole chain | Counter sending to the real API, with made-up people, with the sample video and with a USB webcam |
@@ -176,5 +176,4 @@ network, camera or model, and finish in under a second. The test names are the s
 - One camera counts one door.
 - If the camera disconnects, the counter stops with "The camera stopped sending frames" and has to be started again.
   There is no reconnect and no service unit in the repository.
-- In dim light the USB webcam delivered about 10 frames/s on the board, against about 23 in good light, probably
-  because the camera takes longer per frame in low light (not confirmed).
+- In a dimmer room the USB webcam delivered about 10 frames/s on the board, against about 23 in good light.
