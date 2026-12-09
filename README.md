@@ -139,8 +139,7 @@ The variables live in the `.env` file at the root; the commented model is `.env.
 - Counting accuracy at a doorway or a bus door has not been measured. The counter has run on the board with recorded video and live with a USB webcam indoors, not inside a bus.
 - In a dimmer room the live webcam delivered about 10 frames/s, against about 23 in good light.
 - If the camera disconnects, the counter stops and has to be started again. There is no reconnect and no service unit in the repository.
-- The GTFS-Realtime feed also carries the simulated occupancy of a bus that has no counter, with no marker saying it is simulated.
-- In English mode the names of stops, buses and the route stay in Portuguese, because they are data.
+- In English mode the names of the stops stay in Portuguese, because they are data.
 - The board has no battery clock: its time must be set, or it must reach the network, before counting.
 - Positions and arrival times are simulated; only the occupancy can come from a real device.
 - The occupancy of a bus is the running sum of boardings minus alightings since the last reset, so a counting error stays until then. There is no way yet to set a single bus back to zero at the terminal.
