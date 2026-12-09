@@ -209,6 +209,7 @@ ul { padding: 0; list-style: none; }
 .stop__name { font-size: clamp(1.6rem, 3.6vw, 2.6rem); line-height: 1.1; letter-spacing: -0.02em; }
 .stop__clock { font-size: clamp(1.6rem, 3.6vw, 2.6rem); color: var(--muted); font-variant-numeric: tabular-nums; }
 .stop__route { grid-column: 1 / -1; color: var(--muted); font-size: clamp(0.95rem, 1.6vw, 1.15rem); }
+.stop__notice { padding: 10px 16px; border: 1px dashed var(--muted); border-radius: 12px; background: var(--surface); color: var(--text); font-size: clamp(0.95rem, 1.6vw, 1.15rem); }
 .stop__foot {
   display: flex;
   flex-wrap: wrap;

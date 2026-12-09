@@ -14,6 +14,8 @@ export const pt = {
   levels: ["Com lugares", "Poucos lugares", "Só em pé", "Lotado"],
   levelStale: "Sem dado recente",
   levelOf: (level: number) => `nível ${level} de 4`,
+  busName: (number: number) => `Ônibus ${number}`,
+  routeNames: { L1: "Terminal / Campus (circular)" } as Record<string, string>,
   sourceCamera: "Contador a bordo",
   sourceSimulator: "Simulado",
 
@@ -66,6 +68,7 @@ export const pt = {
   adviceWait: (minutes: number) => `Se puder, espere o próximo: chega ${minutes} min depois e tem lugares.`,
   adviceBoard: "Pode embarcar no primeiro ônibus.",
   boardError: "Não foi possível carregar este ponto.",
+  boardKeptNotice: (time: string) => `Sem conexão. Quadro das ${time}. Tentando de novo.`,
   boardUpdatedAt: (time: string) => `Atualizado às ${time}`,
   prototypeNote: "Protótipo: os minutos de chegada são simulados.",
   backToPanel: "Painel da operadora",

@@ -4,6 +4,7 @@ import type { StoredCount, VehicleOccupancy } from "@app/contract";
 import { API_BASE, API_MODE, api } from "../api";
 import { useI18n } from "../i18n";
 import { formatTime } from "../lib/format";
+import { routeLongName, vehicleLabel } from "../lib/labels";
 import { hashFor } from "../lib/route";
 import { SMS_MAX_LENGTH, smsText } from "../lib/sms";
 import { OccupancyBar } from "./OccupancyBar";
@@ -18,7 +19,7 @@ function VehicleCard({ occupancy }: { occupancy: VehicleOccupancy }) {
   return (
     <li className="vehicle">
       <div className="vehicle__head">
-        <span className="vehicle__label">{vehicle.label}</span>
+        <span className="vehicle__label">{vehicleLabel(vehicle, t)}</span>
         <span className={`badge${source === "camera" ? " badge--ok" : ""}`}>{source === "camera" ? t.sourceCamera : t.sourceSimulator}</span>
       </div>
       <p className="vehicle__onboard">{t.onboardOf(onboard, vehicle.capacity)}</p>
@@ -108,7 +109,7 @@ export function OperatorPanel() {
   const weather = useQuery({ queryKey: ["weather"], queryFn: api.getWeather, refetchInterval: 5 * 60_000 });
 
   const stops = network.data?.stops ?? [];
-  const labels = new Map(network.data?.vehicles.map((vehicle) => [vehicle.id, vehicle.label]));
+  const labels = new Map(network.data?.vehicles.map((vehicle) => [vehicle.id, vehicleLabel(vehicle, t)]));
   const feedUrl = `${API_BASE}/gtfs-rt/vehicle-positions`;
 
   return (
@@ -116,7 +117,7 @@ export function OperatorPanel() {
       <section className="panel" aria-labelledby="vehicles-title">
         <div className="panel__head">
           <h2 id="vehicles-title" className="panel__title">{t.vehiclesTitle}</h2>
-          {network.data && <span className="panel__note">{t.stopLine(network.data.route.shortName, network.data.route.longName)}</span>}
+          {network.data && <span className="panel__note">{t.stopLine(network.data.route.shortName, routeLongName(network.data.route, t))}</span>}
         </div>
         {vehicles.isPending && <p className="notice">{t.loading}</p>}
         {vehicles.isError && (
