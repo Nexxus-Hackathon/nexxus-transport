@@ -186,12 +186,16 @@ class ManifestTest(unittest.TestCase):
             self.assertEqual((clips[0].condition, clips[0].setup, clips[0].manual_in), (u"fila única", "porta", 1))
             self.assertEqual(clips[0].overrides, {"position": 0.55, "inside": "after"})
             self.assertEqual(clips[0].row, 2)
+        tabbed = validate.read_manifest(self.shop.raw_manifest(b"video\tboarded\talighted\tmargin\r\na.mp4\t1\t0\t0,1\r\n"))
+        self.assertEqual((tabbed[0].manual_in, tabbed[0].overrides), (1, {"margin": 0.1}))
 
     def test_what_cannot_be_understood_is_refused_not_ignored(self):
         """Manifesto lido e conferido: coluna desconhecida, repetida ou célula sobrando dá erro em vez de ser ignorada"""
         cases = [
             (["a.mp4,1,0,cheio"], "video,boarded,alighted,condicao", "unknown column(s): condicao"),
             (["a.mp4,1,0,0,05"], "video,boarded,alighted,margin", "more cells than the header"),
+            (["a.mp4,1,0,0,05"], "video,boarded,alighted,margin,", "column with no name"),
+            (["a.mp4,1,0,cheio,ok"], "video,boarded,alighted,,notes", "column with no name"),
             (["a.mp4,1,0,2"], "video,boarded,alighted,boarded", "repeats the column(s): boarded"),
             (["a.mp4,1,0,nan"], "video,boarded,alighted,margin", "'margin' must be a number"),
             (["a.mp4,1,0,inf"], "video,boarded,alighted,line", "'line' must be a number"),
@@ -223,6 +227,14 @@ class ManifestTest(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertIn("already in row 2", err)
         self.assertEqual(self.shop.detectors_made, 0)
+
+        # o que conta é a linha que vale, não o que está escrito: a célula vazia usa a linha da linha de comando
+        implied = self.shop.manifest(["a.mp4,1,0,dia,s,", "a.mp4,1,0,dia,s,0.5"], header=header)
+        code, _, err = self.shop.run("--manifest", implied)
+        self.assertEqual(code, 2)
+        self.assertIn("already in row 2", err)
+        self.assertEqual(self.shop.detectors_made, 0)
+        self.assertEqual(self.shop.report("--manifest", implied, "--line", "0.4", "--format", "json")["tables"]["total"]["clips"], 2)
 
         # com linhas diferentes é uma comparação de linhas no mesmo vídeo: vale, e o relatório avisa do total
         compared = self.shop.manifest(["a.mp4,1,0,dia,s,0.5", "a.mp4,1,0,dia,s,0.4"], header=header)
@@ -292,6 +304,54 @@ class CacheTest(unittest.TestCase):
         self.assertEqual(self.shop.sources_made, 4)
         self.assertIn("Detections from the model: m.tflite.", data["settings"])
 
+    def test_model_path_that_does_not_exist_is_refused_even_with_saved_detections(self):
+        """Detecção uma vez por vídeo: --model que não existe é erro mesmo com detecções guardadas"""
+        self.shop.report("--manifest", self.manifest, "--model", "m.tflite", "--format", "json")
+        code, out, err = self.shop.run("--manifest", self.manifest, "--model", "missing/m.tflite")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("Model file not found", err)
+
+    def test_saved_detections_from_two_model_files_are_not_mixed(self):
+        """Detecção uma vez por vídeo: sem --model, detecções de dois arquivos de modelo não se misturam"""
+        self.shop.report("--manifest", self.manifest, "--model", "m.tflite", "--format", "json")
+        with open(os.path.join(self.shop.dir, "models", "m.tflite"), "wb") as handle:
+            handle.write(b"other weights")
+        # só um dos vídeos é detectado de novo com o modelo trocado
+        self.shop.report("--manifest", self.shop.manifest(["a.mp4,1,0"]), "--model", "m.tflite", "--format", "json")
+        self.shop.default_model = None
+        code, out, err = self.shop.run("--manifest", self.shop.manifest(["a.mp4,1,0", "b.mp4,0,1"]))
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("different models", err)
+        # com --model, tudo passa a vir do mesmo arquivo
+        self.shop.default_model = "m.tflite"
+        self.shop.report("--manifest", self.manifest, "--format", "json")
+        self.shop.default_model = None
+        self.shop.report("--manifest", self.manifest, "--format", "json")
+
+    def test_broken_cache_file_is_detected_again(self):
+        """Detecção uma vez por vídeo: arquivo de cache estragado não é usado"""
+        self.shop.report("--manifest", self.manifest, "--model", "m.tflite", "--format", "json")
+        cache = os.path.join(self.shop.dir, ".validate-cache")
+        for name, text in zip(sorted(os.listdir(cache)), ("{ not json", json.dumps({"version": 1, "boxes": []}))):
+            with open(os.path.join(cache, name), "w", encoding="utf-8") as handle:
+                handle.write(text)
+        self.shop.default_model = None
+        code, _, err = self.shop.run("--manifest", self.manifest)
+        self.assertEqual(code, 2)
+        self.assertIn("--model is required", err)
+        self.shop.default_model = "m.tflite"
+        data = self.shop.report("--manifest", self.manifest, "--format", "json")
+        self.assertEqual(self.shop.sources_made, 4)
+        self.assertEqual((data["tables"]["total"]["auto_in"], data["tables"]["total"]["auto_out"]), (1, 1))
+
+    def test_video_without_frames_names_the_row(self):
+        """Detecção uma vez por vídeo: vídeo sem quadros dá erro com a linha do manifesto"""
+        self.shop.video("empty.mp4", [])
+        code, out, err = self.shop.run("--manifest", self.shop.manifest(["a.mp4,1,0", "empty.mp4,0,0"]))
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("row 3 (empty.mp4)", err)
+        self.assertIn("no frames", err)
+
     def test_missing_model_is_only_a_problem_without_cache(self):
         """Detecção uma vez por vídeo: sem cache válido, --model é obrigatório"""
         self.shop.default_model = None
@@ -309,10 +369,14 @@ class CacheTest(unittest.TestCase):
         def broken(model, threshold, edgetpu):
             raise ImportError("No TensorFlow Lite runtime found")
 
-        self.shop.detector_factory = broken
-        code, _, err = self.shop.run("--manifest", self.manifest, "--model", "m.tflite")
-        self.assertEqual(code, 2)
-        self.assertIn("Could not load the model", err)
+        def not_a_detection_model(model, threshold, edgetpu):
+            raise RuntimeError("Encountered unresolved custom op: edgetpu-custom-op")
+
+        for factory in (broken, not_a_detection_model):
+            self.shop.detector_factory = factory
+            code, _, err = self.shop.run("--manifest", self.manifest, "--model", "m.tflite")
+            self.assertEqual(code, 2)
+            self.assertIn("Could not load the model", err)
         self.assertEqual(self.shop.sources_made, 0)
 
     def test_unwritable_output_is_a_clear_error_before_detection(self):
@@ -508,6 +572,11 @@ class SweepTest(unittest.TestCase):
         # em `near` o erro é 0 + 0; em `far` é 1 + 2; nos demais 1 + 0
         self.assertEqual((chosen, error), (near, 0))
 
+    def test_sweep_reports_the_positions_it_really_tried(self):
+        """Varredura da linha: com a faixa larga, o relatório diz as posições que couberam"""
+        data = self.shop.report("--manifest", self.manifest, "--sweep", "--margin", "0.3", "--format", "json")
+        self.assertTrue(data["settings"][0].startswith("Sweep: line 0.35 to 0.65,"), data["settings"][0])
+
     def test_sweep_is_per_setup(self):
         """Varredura da linha: cada setup recebe a sua linha"""
         self.shop.video("c.mp4", boarding())
@@ -586,17 +655,19 @@ class HoldoutTest(unittest.TestCase):
 
     def test_held_out_clip_does_not_choose_its_own_line(self):
         """Validação cruzada deixando um vídeo de fora: o vídeo de fora não entra na escolha da linha"""
-        self.shop.video("late.mp4", walk(0.55, 0.8))  # só uma linha perto de 0,65 conta esta pessoa
-        manifest = self.shop.manifest(["a.mp4,1,0,x,p", "b.mp4,1,0,x,p", "late.mp4,1,0,x,p"])
+        # três pessoas lado a lado que só uma linha perto de 0,65 conta: este vídeo pesa mais que os outros dois juntos
+        self.shop.video("late.mp4", [[box(across, 0.55 + 0.25 * step / 8) for across in (0.3, 0.5, 0.7)] for step in range(9)])
+        manifest = self.shop.manifest(["a.mp4,1,0,x,p", "b.mp4,1,0,x,p", "late.mp4,3,0,x,p"])
         tuned = self.shop.report("--manifest", manifest, "--sweep", "--format", "json")
-        held = self.shop.report("--manifest", manifest, "--holdout", "--format", "json")
-        # afinada em todos, a linha serve a dois dos três; deixando um de fora, quem destoa fica sem linha que o conte
-        self.assertEqual(tuned["tables"]["total"]["auto_in"], 2)
-        self.assertEqual(held["tables"]["total"]["auto_in"], 2)
-        video = self.shop.report("--manifest", manifest, "--holdout", "--per-video", "--format", "json")["tables"]["videos"]
-        late = [row for row in video if "late.mp4" in row["name"]][0]
-        self.assertEqual(late["auto_in"], 0)
-        self.assertEqual(late["line"], "y=0.35 inside=after margin=0.05")
+        # afinada em todos, a linha vai para onde o vídeo mais pesado manda e conta as três pessoas dele
+        self.assertIn("Setup 'p': y=0.65", tuned["settings"][1])
+        self.assertEqual(tuned["tables"]["total"]["auto_in"], 3)
+        # de fora, ele recebe a linha dos outros dois, que não o conta; e os outros recebem a dele
+        held = self.shop.report("--manifest", manifest, "--holdout", "--per-video", "--format", "json")
+        self.assertEqual(held["tables"]["total"]["auto_in"], 0)
+        lines = {row["name"].split(" / ")[1]: row["line"] for row in held["tables"]["videos"]}
+        self.assertEqual(lines["late.mp4"], "y=0.35 inside=after margin=0.05")
+        self.assertEqual(lines["a.mp4"], "y=0.65 inside=after margin=0.05")
 
     def test_tuning_on_the_clip_itself_would_change_the_count(self):
         """Validação cruzada deixando um vídeo de fora: a linha afinada no próprio vídeo daria outra contagem"""
@@ -636,6 +707,13 @@ class HoldoutTest(unittest.TestCase):
         code, _, err = self.shop.run("--manifest", path, "--holdout")
         self.assertEqual(code, 2)
         self.assertIn("two or more", err)
+        # dois setups de um vídeo cada: também não há o que validar, e nada é detectado antes do erro
+        apart = self.shop.manifest(["a.mp4,1,0,x,p", "solo.mp4,1,0,x,alone"])
+        code, _, err = self.shop.run("--manifest", apart, "--holdout")
+        self.assertEqual(code, 2)
+        self.assertIn("two or more", err)
+        self.assertEqual((self.shop.detectors_made, self.shop.sources_made), (0, 0))
+        self.assertFalse(os.path.exists(os.path.join(self.shop.dir, ".validate-cache")))
 
 
 class OutputTest(unittest.TestCase):
@@ -673,6 +751,17 @@ class OutputTest(unittest.TestCase):
         _, shown, _ = self.shop.run(*base + ["--format", "markdown", "--output", target])
         with open(target, encoding="utf-8") as handle:
             self.assertEqual(handle.read(), shown)
+
+    def test_csv_keeps_only_the_tables_on_the_standard_output(self):
+        """Saída para colar: no CSV só as tabelas saem na saída padrão; linha, notas e avisos vão para o erro padrão"""
+        code, out, err = self.shop.run("--manifest", self.manifest, "--sweep", "--per-video", "--format", "csv")
+        self.assertEqual(code, 0)
+        self.assertIn("Sweep:", err)
+        self.assertIn("WARNING:", err)
+        tables = [list(csv.reader(io.StringIO(block))) for block in out.strip().split("\n\n")]
+        self.assertEqual([table[0][0] for table in tables], ["Condition", "Clip"])
+        self.assertEqual(len(tables[1]), 3)
+        self.assertEqual(tables[1][0][-1], "Line")
 
     def test_output_that_cannot_be_written_exits_with_1(self):
         """Saída para colar: relatório que não dá para gravar sai com 1, e ainda aparece na tela"""
@@ -713,7 +802,10 @@ class OutputTest(unittest.TestCase):
 
     def test_bad_arguments_exit_with_2(self):
         """Saída para colar: argumentos inválidos saem com 2"""
-        for arguments in (["--format", "xml"], ["--stride", "0"], ["--threshold", "2"], ["--line", "1.5"], ["--margin", "0.6"], ["--max-distance", "0"], []):
+        for arguments in (
+            ["--format", "xml"], ["--stride", "0"], ["--threshold", "2"], ["--line", "1.5"], ["--margin", "0.6"],
+            ["--max-distance", "0"], ["--max-distance", "inf"], ["--max-missed", "-1"], [],
+        ):
             code, _, _ = self.shop.run(*(["--manifest", self.manifest] + arguments if arguments else []))
             self.assertEqual(code, 2, arguments)
 

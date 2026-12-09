@@ -134,6 +134,8 @@ def _manifest_rows(path: str) -> List[Tuple[int, Dict[str, str]]]:
                     "Manifest row %d has more cells than the header (%d against %d). In a comma-separated file a decimal "
                     "comma splits a number in two: write 0.55." % (reader.line_num, len(cells), len(header))
                 )
+            if any(cell.strip() and not header[index] for index, cell in enumerate(cells[:len(header)])):
+                raise ManifestError("Manifest row %d has a value under a column with no name in the header." % reader.line_num)
             row = {name: (cells[index] if index < len(cells) else "") for index, name in enumerate(header) if name}
             rows.append((reader.line_num, row))
     except csv.Error as error:
@@ -151,7 +153,6 @@ def read_manifest(path: str) -> List[Clip]:
 
     folder = os.path.dirname(os.path.abspath(path))
     clips = []  # type: List[Clip]
-    seen = {}  # type: Dict[Tuple[str, Tuple[Tuple[str, object], ...]], int]
     for line_number, row in rows:
         video = _text(row, "video")
         where = "Manifest row %d (%s)" % (line_number, video or "no video")
@@ -181,14 +182,6 @@ def read_manifest(path: str) -> List[Clip]:
             if value < 0:
                 raise ManifestError("%s: 'margin' must not be negative." % where)
             overrides["margin"] = value
-        # o mesmo vídeo com a mesma linha, duas vezes, contaria cada passagem em dobro
-        same = (os.path.normcase(full), tuple(sorted(overrides.items())))
-        if same in seen:
-            raise ManifestError(
-                "%s: the same video with the same line is already in row %d, so each passage would be counted twice. "
-                "Remove one of the rows, or give them different lines." % (where, seen[same])
-            )
-        seen[same] = line_number
         clips.append(
             Clip(
                 line_number,
@@ -206,6 +199,11 @@ def read_manifest(path: str) -> List[Clip]:
 
 
 # ---------------------------------------------------------------- cache das caixas
+
+
+def _identity(path: str) -> str:
+    """O arquivo de verdade por trás do caminho: maiúsculas e atalhos não fazem de um vídeo dois."""
+    return os.path.normcase(os.path.realpath(path))
 
 
 def _video_key(path: str) -> Tuple[str, int, int]:
@@ -569,8 +567,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         parser.error("--threshold must be between 0 and 1")
     if args.max_missed < 0:
         parser.error("--max-missed must not be negative")
-    if not args.max_distance > 0:
-        parser.error("--max-distance must be more than 0")
+    if not (args.max_distance > 0 and math.isfinite(args.max_distance)):
+        parser.error("--max-distance must be a number above 0")
     if not 0.0 < args.line < 1.0:
         parser.error("--line must be between 0 and 1")
     if not 0.0 <= args.margin < 0.5:
@@ -610,6 +608,18 @@ def run(
     clips = read_manifest(args.manifest)
     if args.sweep and any(clip.overrides for clip in clips):
         raise ManifestError("The manifest sets axis, line, inside or margin on some rows; that cannot be combined with --sweep or --holdout.")
+    # o mesmo vídeo com a mesma linha, duas vezes, contaria cada passagem em dobro; na varredura a linha é uma só
+    seen = {}  # type: Dict[Tuple[str, Optional[LineSetting]], int]
+    for clip in clips:
+        same = (_identity(clip.path), None if args.sweep else _setting_for(clip, args))
+        if same in seen:
+            raise ManifestError(
+                "Manifest row %d (%s): the same video with the same line is already in row %d, so each passage would be "
+                "counted twice. Remove one of the rows, or give them different lines." % (clip.row, clip.video, seen[same])
+            )
+        seen[same] = clip.row
+    if args.holdout and max(sum(1 for other in clips if other.setup == clip.setup) for clip in clips) < 2:
+        raise ManifestError("--holdout needs at least one setup with two or more clips.")
     # confere as linhas antes de qualquer trabalho; na varredura a linha vem das candidatas
     for clip in [] if args.sweep else clips:
         setting = _setting_for(clip, args)
@@ -631,31 +641,32 @@ def run(
             raise ManifestError("Could not write %s: the folder does not exist." % args.output)
     cache_dir = args.cache or os.path.join(os.path.dirname(os.path.abspath(args.manifest)), DEFAULT_CACHE_FOLDER)
     model_name = os.path.basename(args.model) if args.model else None
+    if args.model and not os.path.isfile(args.model):
+        raise ManifestError("Model file not found: %s" % args.model)
     try:
-        model_digest = file_digest(args.model) if args.model and os.path.isfile(args.model) else None
+        model_digest = file_digest(args.model) if args.model else None
     except OSError as error:
         raise ManifestError("Could not read the model %s: %s" % (args.model, error))
     # o mesmo arquivo pode aparecer em várias linhas, cada uma com a sua linha de contagem: a detecção é por arquivo
     by_path = {}  # type: Dict[str, Recording]
     missing = []  # type: List[Clip]
     for clip in clips:
-        if clip.path in by_path or any(other.path == clip.path for other in missing):
+        if _identity(clip.path) in by_path or any(_identity(other.path) == _identity(clip.path) for other in missing):
             continue
         recording = load_cache(cache_dir, clip.path, model_name, args.threshold, model_digest)
         if recording is None:
             missing.append(clip)
         else:
-            by_path[clip.path] = recording
+            by_path[_identity(clip.path)] = recording
     if missing and not args.model:
         raise ManifestError(
             "--model is required: no valid saved detections for %s." % ", ".join("row %d (%s)" % (clip.row, clip.video) for clip in missing)
         )
-    if missing and not os.path.isfile(args.model):
-        raise ManifestError("Model file not found: %s" % args.model)
     if missing:
         try:
             detector = detector_factory(args.model, args.threshold, args.edgetpu)
-        except (ImportError, OSError, ValueError) as error:
+        except (ImportError, OSError, ValueError, RuntimeError, AttributeError, IndexError) as error:
+            # arquivo que não é um modelo de detecção, modelo da Edge TPU sem o acelerador, runtime sem delegate
             raise ManifestError("Could not load the model %s: %s" % (args.model, error))
         for number, clip in enumerate(missing, start=1):
             print("Detecting %d of %d: %s" % (number, len(missing), clip.video), file=sys.stderr)
@@ -667,8 +678,14 @@ def run(
                 save_cache(cache_dir, clip.path, recording)
             except OSError as error:
                 raise ManifestError("Could not save the detections in %s: %s" % (cache_dir, error))
-            by_path[clip.path] = recording
-    recordings = {clip.row: by_path[clip.path] for clip in clips}  # type: Dict[int, Recording]
+            by_path[_identity(clip.path)] = recording
+    # sem --model vale o que estiver guardado, desde que tenha vindo tudo do mesmo arquivo de modelo
+    if not args.model and len({(recording.model, recording.digest) for recording in by_path.values()}) > 1:
+        raise ManifestError(
+            "The saved detections come from different models, or from different files of one model. Pass --model to "
+            "use the same one for every clip."
+        )
+    recordings = {clip.row: by_path[_identity(clip.path)] for clip in clips}  # type: Dict[int, Recording]
 
     def count(clip: Clip, setting: LineSetting) -> Tuple[int, int]:
         return count_boxes(recordings[clip.row].boxes, setting, args.max_distance, args.max_missed, args.stride)
@@ -685,7 +702,7 @@ def run(
         for clip in clips:
             used[clip.row] = _setting_for(clip, args)
         counted = list(clips)
-        repeated = sorted({clip.video for clip in clips if sum(1 for other in clips if other.path == clip.path) > 1})
+        repeated = sorted({clip.video for clip in clips if sum(1 for other in clips if _identity(other.path) == _identity(clip.path)) > 1})
         if repeated:
             notes.append(
                 "In more than one row, each with its own line: %s. The totals count the passages of these clips once per row."
@@ -697,7 +714,7 @@ def run(
         setups = {}  # type: Dict[str, List[Clip]]
         for clip in clips:
             setups.setdefault(clip.setup, []).append(clip)
-        settings_lines.append("Sweep: line %.2f to %.2f, axes %s, inside %s (margin %.2f)" % (SWEEP_POSITIONS[0], SWEEP_POSITIONS[-1], "/".join(axes), args.inside, args.margin))
+        settings_lines.append("Sweep: line %.2f to %.2f, axes %s, inside %s (margin %.2f)" % (candidates[0].position, candidates[-1].position, "/".join(axes), args.inside, args.margin))
 
         def tune(group: Sequence[Clip]) -> Tuple[LineSetting, int]:
             return choose_setting(candidates, [grid[c.row] for c in group], [(c.manual_in, c.manual_out) for c in group])
@@ -723,8 +740,6 @@ def run(
                     used[clip.row], _ = tune([other for other in group if other.row != clip.row])
                     counted.append(clip)
                     settings_lines.append("  %s / %s: %s" % (name, clip.video, _describe(used[clip.row])))
-            if not counted:
-                raise ManifestError("--holdout needs at least one setup with two or more clips.")
         else:
             for name in sorted(setups):
                 group = setups[name]

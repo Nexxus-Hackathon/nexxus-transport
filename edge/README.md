@@ -177,8 +177,8 @@ reverse) and the automatic count matches it much better with the two exchanged, 
 
 `--stride 3` replays every third frame, to see what a lower frame rate does to the count: a clip recorded at 30
 frames per second is then counted at 10. Pick the stride that brings the clips down to the frame rate the counter
-logs on the board. With `--sweep` or `--holdout` the line is tuned at that lower rate too, so give `--line` to
-keep it fixed. `--per-video` adds one row per clip with its frames per second, frame count, resolution,
+logs on the board. Run it without `--sweep` and `--holdout`, with the line given by `--line` (and `--axis`):
+with either of them the line would be tuned again at the lower rate. `--per-video` adds one row per clip with its frames per second, frame count, resolution,
 duration and the line used; `--format text|markdown|csv|json` and `--output FILE` choose how the report is written
 (the file is UTF-8).
 
