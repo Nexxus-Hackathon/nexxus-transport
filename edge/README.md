@@ -110,6 +110,72 @@ been run so far is listed under "What was tested".
 6. Measure: frames per second in the log (printed every ten seconds), and a manual count against the counter for
    the same passages. The accuracy number of the project comes from this step, not from the sample video.
 
+## Measuring accuracy with recorded videos
+
+`counter.validate` compares the automatic count with a hand count of phone videos, and gives the error per
+condition with one command. The detector runs once per video; the counting line can then be changed and the count
+redone from the saved detections, without filming again and without running the detector again.
+
+**What to film.** Short clips of people walking through a doorway, with the phone fixed in one place for the whole
+clip. Clips filmed from the same camera position belong to one *setup* (they share one line setting). Vary what you
+want to measure, for example few or many people, people walking together, daylight or dim light, and write down
+the condition of each clip. Watch each clip and count by hand how many people boarded (crossed into the bus) and
+alighted (crossed out).
+
+**The manifest.** A CSV file with a header. Video paths are relative to the manifest's folder.
+
+| Column | Meaning |
+|---|---|
+| `video`, `boarded`, `alighted` | Required: the file and your hand count (whole numbers, 0 or more) |
+| `condition` | What the clip shows; one table row per condition (default `geral`) |
+| `setup` | Camera position; clips of one setup share one line (default `padrao`) |
+| `axis`, `line`, `inside`, `margin` | Optional per-row line, same meaning as in "Placing the line". Not allowed with `--sweep` or `--holdout` |
+| `notes` | Free text, ignored |
+
+```csv
+video,boarded,alighted,condition,setup,notes
+door-a-1.mp4,4,1,few people,door-a,
+door-a-2.mp4,12,9,crowded,door-a,two groups
+door-b-1.mp4,3,3,few people,door-b,second phone position
+```
+
+**The three commands.** Run them from the `edge` folder. `--model` is needed only the first time (or when a video,
+the model or `--threshold` changes); after that the saved detections are used and neither the model nor the video
+is opened.
+
+```bash
+# 1. the line you give (the same options and defaults as the counter)
+python3 -m counter.validate --manifest ../clips/manifest.csv --model models/ssd_mobilenet_v2_coco_quant_postprocess.tflite --line 0.55
+
+# 2. try the line from 0.20 to 0.80 on both axes and sides, and use the best one for each setup
+python3 -m counter.validate --manifest ../clips/manifest.csv --sweep
+
+# 3. cross-validation: count each clip with a line tuned on the other clips of its setup
+python3 -m counter.validate --manifest ../clips/manifest.csv --holdout
+```
+
+`--sweep` picks, for each setup, the line with the smallest total absolute error. That line was tuned on the same
+clips it is measured on, so the table is optimistic and the tool prints a warning saying so. `--holdout` is the
+figure to quote: the clip being counted never takes part in choosing its line. A setup with a single clip cannot be
+cross-validated and is left out of that table, with a note. `--stride 3` replays every third frame, to see what a
+lower frame rate does to the count. `--per-video` adds one row per clip with its frames per second, frame count,
+resolution and duration; `--format text|markdown|csv|json` and `--output FILE` choose how the report is written.
+
+**Reading the table.** One row per condition, and a `TOTAL` row for all clips together.
+
+| Column | Meaning |
+|---|---|
+| `Manual in/out`, `Auto in/out` | Your hand count and the automatic count, boardings and alightings |
+| `Error in/out` | `abs(automatic - manual) / manual`, in percent; `n/a` when the hand count is 0 |
+| `Diff in/out` | `automatic - manual`: negative means the counter missed people, positive means it counted too many |
+| `Net drift` | `(automatic in - automatic out) - (manual in - manual out)`: how far the people on board would drift over the day |
+
+Totals are pooled, so a miss in one clip can cancel an extra count in another: look at `--per-video` too.
+
+**What is saved.** The detections go to `.validate-cache/` beside the manifest (or `--cache DIR`). The files hold
+numbers only: for each frame, the boxes as `[x1, y1, x2, y2]` between 0 and 1, plus the frames per second, frame
+count, image size, model file name and threshold. No image is ever written.
+
 ## Tests
 
 ```bash

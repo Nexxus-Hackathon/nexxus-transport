@@ -31,3 +31,4 @@ interno/
 edge/models/
 preview.jpg
 preview.tmp.jpg
+.validate-cache/
