@@ -43,7 +43,7 @@ A 16-minute live run on 9 December 2026, with the USB webcam about 1.6 m high lo
 | Out of the gap | 20 | 19 | 5% |
 | Walking along the corridor without using the gap | 8 passages | 3 counts | should be 0 |
 
-On this run the board's `--inside` was set to the opposite side of the line from the one the hand count called inside, so the board's boardings are compared with the hand count's alightings and the other way round. Matching each hand-counted passage with a board count a few seconds before or after, 12 of the 52 passages were missed and 9 counts had no passage; on the totals they cancel out. The misses and extra counts are mostly people walking two or more together or standing still in view. It is one run, indoors, with the camera looking along a corridor rather than across a bus door.
+On this run the board's `--inside` was set to the opposite side of the line from the one the hand count called inside, so the board's boardings are compared with the hand count's alightings and the other way round. Matching each hand-counted passage with a board count a few seconds before or after, 12 of the 52 passages were missed and 9 counts had no passage; on the totals they cancel out. Misses were about as frequent for people walking alone (5 of 20) as for groups of two to four (6 of 26). The hand count's times are approximate and the board sends its counts in 5-second batches, so this passage-by-passage match is rough; the totals are exact. It is one run, indoors, with the camera looking along a corridor rather than across a bus door.
 
 The steps to repeat the measurements are in [`edge/README.md`](edge/README.md).
 
@@ -148,7 +148,7 @@ The variables live in the `.env` file at the root; the commented model is `.env.
 
 ## Limitations
 
-- Counting accuracy has been measured on one live run in a library corridor (5% to 6% off on the totals, with missed and extra counts that cancel out, mostly in groups), not at a bus door or inside a bus.
+- Counting accuracy has been measured on one live run in a library corridor (5% to 6% off on the totals, with missed and extra counts that cancel out), not at a bus door or inside a bus.
 - In a dimmer room the live webcam delivered about 10 frames/s, against about 23 in good light.
 - If the camera disconnects, the counter stops and has to be started again. There is no reconnect and no service unit in the repository.
 - In English mode the names of the stops stay in Portuguese, because they are data.

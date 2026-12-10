@@ -147,7 +147,7 @@ The log prints the frames per second every ten seconds.
   time: it shows that the chain works and is not an accuracy figure.
 - Live run in a library corridor (9 Dec), 16 minutes, 52 passages counted by hand from a phone video: 30 of 32 one
   way and 19 of 20 the other, 5% to 6% off on the totals. Passage by passage, 12 were missed and 9 counts had no
-  passage, mostly with people walking together; 8 passages along the corridor gave 3 false counts. The camera
+  passage, for people alone and in groups alike; 8 passages along the corridor gave 3 false counts. The camera
   looked along the corridor, not across a door. Details in the main README, under "Measured on the board".
 
 ## Measuring accuracy with recorded videos
