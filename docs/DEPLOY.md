@@ -1,6 +1,6 @@
 # Ambiente público
 
-Como pôr a aplicação num endereço público, para a demo e a submissão. Faça isso antes do evento com o template puro: no hackathon, publicar vira um comando.
+Como pôr a aplicação num endereço público, para a demo e a submissão.
 
 O desenho: uma máquina Linux roda `docker compose up -d --build` com o `docker-compose.yml` da raiz. O Caddy fica na frente, cuida do HTTPS e repassa para o front (`127.0.0.1:8080`). O nginx do front serve a página e repassa `/api` para a API. O banco, se ligado, só é alcançado pela API.
 
@@ -27,19 +27,26 @@ No firewall do provedor, abra só as portas 22, 80 e 443.
 Como o usuário `deploy`:
 
 ```bash
-git clone https://github.com/[PREENCHER: dono]/[PREENCHER: repositório].git app
+git clone https://github.com/Nexxus-Hackathon/nexxus-transport.git app
 cd app
 cp .env.example .env
-nano .env        # chaves, o banco ligado ou não, e uma senha de banco que não seja a padrão
+nano .env
 bash deploy/vm/deploy.sh
 ```
+
+Na máquina pública, defina no `.env` antes de rodar o `deploy.sh` (o script recusa subir uma demo aberta, salvo com `ALLOW_OPEN_DEMO=1` em máquina de teste):
+
+- `COUNTER_TOKEN` com um valor aleatório (por exemplo, `openssl rand -hex 24`);
+- `DEV_ROUTES=0` (ou mantenha `1` usando o mesmo `COUNTER_TOKEN` para proteger o reset);
+- `WEB_BIND=127.0.0.1` (para o front escutar só atrás do Caddy);
+- banco ligado (`COMPOSE_PROFILES=db` e `DATABASE_URL`) com `POSTGRES_PASSWORD` própria para os dados não sumirem a cada deploy.
 
 Repositório privado: crie uma chave de deploy só de leitura (Settings > Deploy keys) e clone por SSH.
 
 ## 2. Domínio e HTTPS
 
 1. Aponte o registro A do domínio para o IP da máquina.
-2. Edite `deploy/vm/Caddyfile` com o domínio, copie para `/etc/caddy/Caddyfile` e rode `sudo systemctl reload caddy`.
+2. Em máquina só deste projeto, edite `deploy/vm/Caddyfile` com o domínio, copie para `/etc/caddy/Caddyfile` e rode `sudo systemctl reload caddy`. Em máquina que já hospeda outros sites, veja a seção específica abaixo.
 
 O Caddy tira o certificado sozinho. Sem domínio ainda, a aplicação responde por HTTP no IP da máquina. Com a Cloudflare na frente, veja os comentários do Caddyfile.
 
@@ -62,7 +69,7 @@ Gere um par de chaves só para isso e autorize a pública na máquina:
 
 ```bash
 ssh-keygen -t ed25519 -f deploy_key -N "" -C "github-actions-deploy"
-ssh-copy-id -i deploy_key.pub deploy@[PREENCHER: IP da máquina]
+ssh-copy-id -i deploy_key.pub deploy@<IP da máquina>
 ```
 
 Em Settings > Secrets and variables > Actions:
@@ -83,17 +90,28 @@ Uso manual: Actions > Deploy > Run workflow, escolhendo a branch.
 ## 5. Conferir
 
 ```bash
-curl https://[PREENCHER: domínio]/api/health
+curl https://<domínio>/api/health
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<domínio>/api/dev/reset
+curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' -d '{"vehicleId":"bus-1","events":[]}' https://<domínio>/api/counts
 ```
 
-A resposta diz o que está no ar: `{"ok":true,"data":"postgres"}`. `data: "memory"` na máquina da demo quer dizer que os dados somem a cada deploy.
+O `/api/health` diz o que está no ar: `{"ok":true,"data":"postgres"}` (`data: "memory"` na máquina da demo quer dizer que os dados somem a cada deploy). A rota `/api/dev/reset` deve responder `401` ou `404`, e `/api/counts` sem token deve responder `401`.
 
 Depois abra o link no celular, pelo 4G: é o teste que pega DNS, certificado e firewall.
+
+## Máquina que já hospeda outras aplicações
+
+- Clone o repositório em uma pasta com nome próprio (por exemplo, `nexxus-transport`). Se o deploy for pelo GitHub, ponha o mesmo nome na variável `DEPLOY_DIR`.
+- No `.env`, escolha portas livres para `WEB_PORT` e `API_PORT` e defina `WEB_BIND=127.0.0.1`. O nome do projeto do Compose já é fixo (`nexxus-transport` no `docker-compose.yml`), para não dividir contêineres nem volumes com outras aplicações.
+- Antes de editar `/etc/caddy/Caddyfile`, faça uma cópia (`sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak`). Acrescente ao arquivo existente só o bloco do domínio apontando para `127.0.0.1:<WEB_PORT>`, sem sobrescrever o arquivo e sem incluir o bloco `:80`.
+- Valide a configuração com `sudo caddy validate --config /etc/caddy/Caddyfile` antes de rodar `sudo systemctl reload caddy`.
+- Para voltar atrás: rode `docker compose down` na pasta do projeto e restaure a cópia do Caddyfile (`sudo cp /etc/caddy/Caddyfile.bak /etc/caddy/Caddyfile && sudo systemctl reload caddy`).
 
 ## Quando algo dá errado
 
 | Sintoma | Causa provável | O que fazer |
 |---|---|---|
+| `deploy.sh` recusa subir por demo aberta | `COUNTER_TOKEN` vazio ou ausente no `.env` | Defina `COUNTER_TOKEN` no `.env` (e `DEV_ROUTES=0` se o reset não for necessário); em máquina de teste, use `ALLOW_OPEN_DEMO=1` |
 | `deploy.sh` para no `git pull` | Alguém editou arquivo dentro da pasta, na máquina | `git status` na máquina; desfaça a mudança. A máquina só recebe o que está no GitHub |
 | Página abre, `/api` responde 502 | A API não subiu ou ainda está esperando o banco | `docker compose logs api` |
 | `health` mostra `"data":"memory"` | `DATABASE_URL` vazia no `.env`, ou `db` fora de `COMPOSE_PROFILES` | Corrija o `.env` e rode o deploy de novo |
