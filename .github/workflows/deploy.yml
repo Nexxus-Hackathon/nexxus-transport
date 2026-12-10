@@ -1,19 +1,22 @@
 name: Deploy
 
-# Sobe o repositório na máquina da demo por SSH (ver docs/DEPLOY.md).
+# Sobe o repositório na máquina da demo por SSH (ver docs/DEPLOY.md, seção 4).
 #
-# Manual: Actions > Deploy > Run workflow, escolhendo a branch (main, ou outra para testar antes do merge).
-# Automático a cada push na main: crie a variável do repositório AUTO_DEPLOY com o valor true
-# (Settings > Secrets and variables > Actions > Variables). Sem ela, push na main não faz deploy.
+# - Manual: Actions > Deploy > Run workflow (ou gh workflow run deploy.yml -f ref=main), com a branch ou a tag.
+#   Serve também para testar uma branch antes do merge; depois, rode de novo com main.
+# - Versão marcada: uma tag v* (git tag v1.0 && git push origin v1.0) sobe exatamente aquele commit.
+# - A cada push na main, só com a variável do repositório AUTO_DEPLOY = true
+#   (Settings > Secrets and variables > Actions > Variables). Sem ela, merge não muda a demo.
 on:
-  workflow_dispatch:
-    inputs:
-      branch:
-        description: Branch que sobe na máquina da demo
-        default: main
-        required: true
   push:
     branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch ou tag que sobe na máquina da demo
+        default: main
+        required: true
 
 # Um deploy por vez; o seguinte espera o anterior terminar.
 concurrency:
@@ -26,23 +29,31 @@ permissions:
 jobs:
   deploy:
     name: Atualiza e sobe na máquina da demo
-    if: github.event_name == 'workflow_dispatch' || vars.AUTO_DEPLOY == 'true'
+    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' || vars.AUTO_DEPLOY == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Deploy por SSH
-        uses: appleboy/ssh-action@v1.2.0
         env:
-          BRANCH: ${{ inputs.branch || 'main' }}
-          APP_DIR: ${{ vars.DEPLOY_DIR || 'app' }}
-        with:
-          host: ${{ secrets.DEPLOY_HOST }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          port: ${{ secrets.DEPLOY_PORT || 22 }}
-          command_timeout: 15m
-          envs: BRANCH,APP_DIR
-          script: |
-            set -euo pipefail
-            cd "$APP_DIR"
-            bash deploy/vm/deploy.sh "$BRANCH"
+          REF: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.ref_name }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS; do
+            if [ -z "${!name}" ]; then
+              echo "Falta o secret $name (ver docs/DEPLOY.md, seção 4)." >&2
+              exit 1
+            fi
+          done
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # A chave pública da máquina vem do secret: máquina diferente é recusada.
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # Na máquina, a chave só roda deploy/vm/ci-deploy.sh: o comando enviado é só o nome da branch ou da tag.
+          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=30 "$DEPLOY_USER@$DEPLOY_HOST" "$REF"

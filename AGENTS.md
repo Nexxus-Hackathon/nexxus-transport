@@ -43,7 +43,7 @@ packages/contract   Formato dos dados (types.ts), validação dos pedidos (valid
 apps/api            NestJS. Responde no formato do contrato. Contagens em memória ou no PostgreSQL (counts.store.ts)
 apps/web            React + Vite + TypeScript. O front: painel da operadora e tela do ponto
 edge/               Contador a bordo, em Python: detector, rastreador, linha de contagem, fila em disco e envio. Ver edge/README.md
-deploy/vm/          Caddyfile e script de deploy da máquina que serve a demo pública. Ver docs/DEPLOY.md
+deploy/vm/          Caddyfile e scripts de deploy da máquina que serve a demo pública. Ver docs/DEPLOY.md
 docs/               Guia de deploy e capturas de tela do README
 .agents/skills/     Skills do time no formato SKILL.md, lidas por Codex, Antigravity e outros agentes
 .claude/skills/     Uma entrada por skill de .agents/skills/, só para o Claude Code achá-la
