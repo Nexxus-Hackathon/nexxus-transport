@@ -17,7 +17,12 @@
   --level-1: #8a6100;
   --level-2: #a04a08;
   --level-3: #b3261e;
-  --radius: 10px;
+  --radius: 20px;
+  /* Vidro do painel: fosco e claro, sobre um fundo de luz suave. */
+  --pane: rgba(255, 255, 255, 0.62);
+  --pane-edge: rgba(255, 255, 255, 0.85);
+  --pane-shadow: 0 18px 40px -24px rgba(22, 32, 52, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --backdrop: radial-gradient(60vmax 50vmax at 0% 0%, #d6e4ff 0%, transparent 60%), radial-gradient(50vmax 50vmax at 100% 10%, #ffe6d2 0%, transparent 55%), radial-gradient(60vmax 50vmax at 60% 100%, #d9f2e3 0%, transparent 60%), #f3f5f8;
   /* Atkinson Hyperlegible: desenhada para quem enxerga pouco. Vem no próprio front, sem chamar serviço de fora. */
   --font: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
@@ -39,6 +44,10 @@
     --level-1: #f2c14e;
     --level-2: #ff9f5a;
     --level-3: #ff8a80;
+    --pane: rgba(28, 34, 44, 0.58);
+    --pane-edge: rgba(255, 255, 255, 0.1);
+    --pane-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    --backdrop: radial-gradient(60vmax 50vmax at 0% 0%, #1c3157 0%, transparent 60%), radial-gradient(50vmax 50vmax at 100% 10%, #3a2a2a 0%, transparent 55%), radial-gradient(60vmax 50vmax at 60% 100%, #163428 0%, transparent 60%), #0c1016;
   }
 }
 
@@ -46,7 +55,9 @@
 
 body {
   margin: 0;
-  background: var(--bg);
+  min-height: 100dvh;
+  background: var(--backdrop);
+  background-attachment: fixed;
   color: var(--text);
   font-family: var(--font);
   font-size: 16px;
@@ -84,7 +95,8 @@ ul, ol { padding: 0; list-style: none; }
 }
 
 .badge {
-  padding: 4px 10px;
+  padding: 4px 12px;
+  background: var(--pane);
   border: 1px solid var(--line);
   border-radius: 999px;
   color: var(--muted);
@@ -93,7 +105,7 @@ ul, ol { padding: 0; list-style: none; }
 .badge--ok { color: var(--ok); border-color: currentColor; }
 .badge--bad { color: var(--bad); border-color: currentColor; }
 
-.lang { display: flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.lang { display: flex; background: var(--pane); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
 .lang__option {
   padding: 4px 12px;
   border: 0;
@@ -106,10 +118,16 @@ ul, ol { padding: 0; list-style: none; }
 .lang__option--active { background: var(--accent); color: var(--accent-text); }
 
 .panel {
-  padding: 20px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  padding: 24px;
+  background: var(--pane);
+  border: 1px solid var(--pane-edge);
   border-radius: var(--radius);
+  box-shadow: var(--pane-shadow);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .panel { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 .panel__head { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; margin-bottom: 16px; }
 .panel__title { font-size: 1.15rem; }
@@ -120,9 +138,9 @@ ul, ol { padding: 0; list-style: none; }
 .form__input {
   width: 100%;
   padding: 9px 12px;
-  background: var(--bg);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 12px;
   color: var(--text);
   font: inherit;
 }
@@ -163,7 +181,7 @@ ul, ol { padding: 0; list-style: none; }
 
 /* Painel da operadora. */
 .vehicles { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
-.vehicle { display: grid; gap: 6px; align-content: start; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); }
+.vehicle { display: grid; gap: 6px; align-content: start; padding: 18px; background: color-mix(in srgb, var(--surface) 55%, transparent); border: 1px solid var(--pane-edge); border-radius: 16px; }
 .vehicle__head { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
 .vehicle__label { font-size: 1.05rem; font-weight: 600; }
 .vehicle__onboard { font-size: 1.5rem; font-weight: 600; line-height: 1.2; }
@@ -174,7 +192,8 @@ ul, ol { padding: 0; list-style: none; }
 .chip {
   display: inline-block;
   padding: 6px 14px;
-  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  border: 1px solid var(--pane-edge);
   border-radius: 999px;
   color: var(--accent);
   text-decoration: none;
@@ -198,30 +217,30 @@ ul, ol { padding: 0; list-style: none; }
   max-width: 420px;
   margin-top: 12px;
   padding: 12px 14px;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 14px 14px 14px 4px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  border: 1px solid var(--pane-edge);
+  border-radius: 18px 18px 18px 4px;
   font-family: var(--font-mono);
   font-size: 0.95rem;
   overflow-wrap: anywhere;
 }
 
 /*
- * Tela do ponto: uma placa de embarque, sempre escura como as placas de informação ao passageiro. O próximo
- * ônibus é um bloco inteiro na cor do nível, a decisão (esperar ou embarcar) é uma faixa de ponta a ponta e a tira
- * da linha mostra onde os ônibus estão. A cor reforça; o texto e as pessoas desenhadas é que dizem o nível.
+ * Tela do ponto: vidro sobre luz. O fundo é escuro e ganha a luz da lotação do próximo ônibus; os painéis são de
+ * vidro (desfoque, brilho na borda) e deixam essa luz passar. Pouca coisa na tela, letra grande. A cor reforça; o
+ * texto e as pessoas desenhadas é que dizem o nível. Sem suporte a vidro, ou com transparência reduzida no sistema,
+ * os painéis ficam sólidos.
  */
-body:has(.app--stop) { background: #111a22; }
+body:has(.app--stop) { background: #07090d; }
 .app--stop {
-  --bg: #111a22;
-  --surface: #1a2530;
-  --text: #f2f5f7;
-  --muted: #a9b6c3;
-  --line: #2c3a47;
-  --accent: #8ec5ff;
-  --accent-text: #0b1218;
-  --ink: #0b1218;
-  /* Preenchimentos dos níveis: o texto escuro fica acima de 6,8:1 em todos. */
+  --bg: #07090d;
+  --surface: #151a21;
+  --text: #f5f7fa;
+  --muted: #a3acb8;
+  --line: rgba(255, 255, 255, 0.16);
+  --accent: #9cc9ff;
+  --accent-text: #07090d;
+  --ink: #07090d;
   --fill-0: #4cc77f;
   --fill-1: #f4c542;
   --fill-2: #ff9447;
@@ -230,14 +249,43 @@ body:has(.app--stop) { background: #111a22; }
   --level-1: var(--fill-1);
   --level-2: var(--fill-2);
   --level-3: var(--fill-3);
+  /* O vidro: uma base escura translúcida (garante o contraste do texto branco), o desfoque e o brilho da borda. */
+  --glass-base: rgba(10, 13, 18, 0.5);
+  --glass-sheen: linear-gradient(155deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.03) 45%, rgba(255, 255, 255, 0.06));
+  --glass-blur: blur(28px) saturate(170%);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.09), 0 30px 60px -30px rgba(0, 0, 0, 0.7);
   --gap: clamp(10px, 1.4vw, 20px);
-  --round: clamp(14px, 1.6vw, 22px);
+  --round: clamp(18px, 2vw, 30px);
+  position: relative;
+  isolation: isolate;
   max-width: none;
   min-height: 100dvh;
   padding: clamp(12px, 2vw, 32px);
-  background: var(--bg);
+  background: transparent;
   color: var(--text);
   color-scheme: dark;
+}
+
+/* A luz de fundo: três manchas desfocadas na cor do nível, andando devagar. */
+/* fundo grafite fixo: a cor da lotação fica só nos painéis, para não competir com o texto */
+.app--stop { background: radial-gradient(120% 90% at 20% 0%, #23272e, #0d0f12 70%) fixed; min-height: 100dvh; }
+
+/* Os painéis de vidro. */
+:is(.next, .later, .strip, .decision, .stop__line, .strip__bus, .source, .stop__foot .lang) {
+  position: relative;
+  background: var(--glass-sheen), var(--glass-base);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge);
+}
+/* O reflexo no alto do vidro, como luz batendo na borda. */
+:is(.later, .strip, .decision)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(120% 60% at 15% -10%, rgba(255, 255, 255, 0.16), transparent 55%);
+  pointer-events: none;
 }
 
 .stop {
@@ -268,62 +316,55 @@ body:has(.app--stop) { background: #111a22; }
   .stop--single .next { grid-column: auto; grid-row: auto; }
 }
 
-.stop__notice { grid-area: notice; padding: 10px 16px; border: 2px dashed var(--fill-1); border-radius: var(--round); color: var(--text); font-size: clamp(1rem, 1.6vw, 1.3rem); font-weight: 700; }
+.stop__notice { grid-area: notice; padding: 10px 18px; border-radius: 999px; background: color-mix(in srgb, var(--fill-1) 22%, var(--glass-base)); color: var(--text); font-size: clamp(1rem, 1.5vw, 1.2rem); font-weight: 700; }
 
-/* Cabeçalho: a linha, o nome do ponto e a hora. É o que ancora a leitura. */
-.stop__head { grid-area: head; display: flex; align-items: center; gap: clamp(12px, 2vw, 28px); padding: 4px 4px 0; }
-.stop__line {
-  flex: none;
-  padding: 0.1em 0.45em;
-  border-radius: 0.3em;
-  background: var(--text);
-  color: var(--ink);
-  font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: clamp(1.4rem, 3vw, 2.8rem);
-  line-height: 1.1;
-}
+/* Cabeçalho: a linha, o nome do ponto e a hora, soltos sobre o fundo. */
+.stop__head { grid-area: head; display: flex; align-items: center; gap: clamp(12px, 1.6vw, 24px); padding: 4px 6px 0; }
+.stop__line { flex: none; padding: 0.15em 0.55em; border-radius: 999px; font-family: var(--font-mono); font-weight: 700; font-size: clamp(1.1rem, 2vw, 1.8rem); line-height: 1.1; }
 .stop__title { min-width: 0; }
-.stop__name { font-size: clamp(2rem, 4.2vw, 3.8rem); font-weight: 700; line-height: 1; letter-spacing: -0.01em; }
-.stop__route { margin-top: 0.3em; color: var(--muted); font-size: clamp(0.95rem, 1.4vw, 1.3rem); }
-.stop__clock { margin-left: auto; color: var(--text); font-family: var(--font-mono); font-weight: 500; font-size: clamp(1.8rem, 4vw, 3.6rem); font-variant-numeric: tabular-nums; }
+.stop__name { font-size: clamp(2rem, 4.2vw, 3.8rem); font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
+.stop__route { margin-top: 0.35em; color: var(--muted); font-size: clamp(0.95rem, 1.3vw, 1.2rem); }
+.stop__clock { margin-left: auto; color: var(--text); font-family: var(--font-mono); font-weight: 500; font-size: clamp(1.8rem, 3.6vw, 3.2rem); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 
 /* O tempo até chegar: número grande, unidade menor ao lado. */
-.eta { font-family: var(--font-mono); font-weight: 700; line-height: 0.85; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.eta small { font-family: var(--font); font-size: 0.3em; font-weight: 700; letter-spacing: 0; margin-left: 0.12em; }
-.eta--now { font-family: var(--font); letter-spacing: -0.01em; }
+.eta { font-family: var(--font); font-weight: 700; line-height: 0.85; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.eta small { font-size: 0.28em; font-weight: 400; letter-spacing: 0; margin-left: 0.1em; opacity: 0.8; }
+.eta--now { letter-spacing: -0.02em; }
 
-/* O próximo ônibus: o único lugar com cor forte na tela. */
+/* O próximo ônibus: o vidro tingido pela lotação. */
 .next {
-  --fill: var(--surface);
+  --tint: var(--muted);
   grid-area: next;
   display: grid;
   grid-template-rows: auto 1fr auto auto;
   gap: clamp(10px, 1.6vw, 20px);
   min-height: 0;
-  padding: clamp(18px, 3vw, 44px);
+  padding: clamp(20px, 3vw, 44px);
   border-radius: var(--round);
-  background: var(--fill);
-  color: var(--ink);
+  /* a cor do nível escurecida e quase opaca: o vidro continua, e o texto branco fica acima de 4,5:1 em todos os níveis */
+  background:
+    radial-gradient(120% 60% at 15% -10%, rgba(255, 255, 255, 0.08), transparent 55%),
+    linear-gradient(160deg, color-mix(in srgb, color-mix(in srgb, var(--tint) 60%, #0a0d12) 88%, transparent), color-mix(in srgb, color-mix(in srgb, var(--tint) 38%, #0a0d12) 82%, transparent) 80%);
+  color: var(--text);
 }
-.next--level-0 { --fill: var(--fill-0); }
-.next--level-1 { --fill: var(--fill-1); }
-.next--level-2 { --fill: var(--fill-2); }
-.next--level-3 { --fill: var(--fill-3); }
-.next--stale, .next--empty { color: var(--text); border: 2px dashed var(--muted); }
+.next--level-0 { --tint: var(--fill-0); }
+.next--level-1 { --tint: var(--fill-1); }
+.next--level-2 { --tint: var(--fill-2); }
+.next--level-3 { --tint: var(--fill-3); }
+.next--stale, .next--empty { outline: 2px dashed var(--line); outline-offset: -2px; }
 .next--empty { place-content: center; }
 .next__none { font-size: clamp(1.4rem, 3vw, 2.4rem); font-weight: 700; }
 .next__top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
-.next__kicker { font-size: clamp(0.95rem, 1.4vw, 1.3rem); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
-.next__vehicle { font-size: clamp(1.5rem, 3vw, 2.8rem); font-weight: 700; line-height: 1.1; }
+.next__kicker { color: color-mix(in srgb, var(--text) 78%, transparent); font-size: clamp(1rem, 1.4vw, 1.3rem); }
+.next__vehicle { font-size: clamp(1.5rem, 2.8vw, 2.6rem); font-weight: 700; line-height: 1.1; }
 .next__eta { align-self: center; line-height: 0.9; font-size: clamp(5rem, min(15vw, 24vh), 15rem); }
 .next__eta .eta--now { font-size: 0.45em; }
 
 /* O ônibus seguinte. */
-.later { grid-area: later; display: grid; align-content: center; gap: clamp(10px, 1.6vw, 18px); padding: clamp(18px, 3vw, 44px); border-radius: var(--round); background: var(--surface); }
-.later__kicker { color: var(--muted); font-size: clamp(0.95rem, 1.4vw, 1.3rem); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.later { grid-area: later; display: grid; align-content: center; gap: clamp(10px, 1.6vw, 18px); padding: clamp(20px, 3vw, 44px); border-radius: var(--round); }
+.later__kicker { color: var(--muted); font-size: clamp(1rem, 1.4vw, 1.3rem); }
 .later__row { line-height: 1; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
-.later__vehicle { font-size: clamp(1.5rem, 3vw, 2.8rem); font-weight: 700; line-height: 1.1; }
+.later__vehicle { font-size: clamp(1.5rem, 2.8vw, 2.6rem); font-weight: 700; line-height: 1.1; }
 .later .eta { font-size: clamp(3rem, min(8vw, 12vh), 7rem); }
 
 /* Lotação em quatro pessoas: cheias são o nível, vazias ficam só no contorno. */
@@ -332,7 +373,9 @@ body:has(.app--stop) { background: #111a22; }
 .crowd--level-1 { color: var(--level-1); }
 .crowd--level-2 { color: var(--level-2); }
 .crowd--level-3 { color: var(--level-3); }
-.next .crowd { color: var(--ink); }
+.next .crowd { color: var(--text); }
+/* as pessoas cheias levam a cor do nível, clareada para aparecer sobre o vidro tingido */
+.next .crowd__people { color: color-mix(in srgb, var(--tint) 45%, #fff); }
 .next--stale .crowd { color: var(--muted); }
 .crowd__people { display: flex; gap: 4px; flex: none; }
 .crowd__person { width: 16px; height: 32px; fill: none; stroke: currentColor; stroke-width: 1.6; transition: fill 0.4s ease; }
@@ -340,32 +383,34 @@ body:has(.app--stop) { background: #111a22; }
 .crowd--stale .crowd__person { stroke-dasharray: 2 2; }
 .crowd__text { display: grid; }
 .crowd__label { font-weight: 700; font-size: clamp(1.15rem, 1.9vw, 1.6rem); line-height: 1.15; }
-.crowd__detail { color: var(--text); font-size: clamp(0.95rem, 1.4vw, 1.2rem); }
-.next .crowd__detail { color: var(--ink); }
+.crowd__detail { color: var(--muted); font-size: clamp(0.95rem, 1.4vw, 1.2rem); }
+.next .crowd__detail { color: color-mix(in srgb, var(--text) 82%, transparent); }
 .crowd--large { gap: clamp(14px, 2vw, 24px); }
 .crowd--large .crowd__person { width: clamp(22px, 2.6vw, 40px); height: clamp(44px, 5.2vw, 80px); stroke-width: 1.3; }
 .crowd--large .crowd__label { font-size: clamp(1.6rem, 3.2vw, 3rem); }
 .crowd--large .crowd__detail { font-size: clamp(1.05rem, 1.8vw, 1.6rem); }
 
-.source { display: inline-block; padding: 6px 12px; border-radius: 8px; background: var(--bg); color: var(--text); font-size: clamp(0.9rem, 1.1vw, 1.05rem); }
-.source--sim { color: var(--muted); border: 1px dashed var(--muted); background: transparent; }
-.next .source { background: color-mix(in srgb, var(--ink) 14%, transparent); color: var(--ink); }
+.source { display: inline-block; padding: 6px 14px; border-radius: 999px; color: var(--text); font-size: clamp(0.9rem, 1.1vw, 1.05rem); }
+.source--sim { color: var(--muted); }
+.source--sim::before { content: "◌ "; }
 
-/* A decisão: esperar (âmbar) ou embarcar (verde), de ponta a ponta. O botão Ouvir lê o quadro inteiro. */
+/* A decisão: um vidro largo com a luz da sugestão vindo da esquerda (âmbar para esperar, verde para embarcar). */
 .decision {
+  --cue: var(--muted);
   grid-area: decision;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px 24px;
-  padding: clamp(14px, 2vw, 28px) clamp(18px, 3vw, 44px);
+  padding: clamp(14px, 2vw, 26px) clamp(20px, 3vw, 44px);
   border-radius: var(--round);
-  background: var(--surface);
   color: var(--text);
 }
-.decision--wait { background: var(--fill-1); color: var(--ink); }
-.decision--board { background: var(--fill-0); color: var(--ink); }
-.decision__text { flex: 1 1 320px; font-size: clamp(1.3rem, 2.6vw, 2.5rem); font-weight: 700; line-height: 1.2; }
+.decision--wait { --cue: var(--fill-1); }
+.decision--board { --cue: var(--fill-0); }
+.decision--wait, .decision--board { background: linear-gradient(90deg, color-mix(in srgb, var(--cue) 34%, transparent), transparent 75%), var(--glass-sheen), var(--glass-base); }
+.decision__text { flex: 1 1 320px; display: flex; align-items: center; gap: 0.6em; font-size: clamp(1.3rem, 2.4vw, 2.3rem); font-weight: 700; line-height: 1.2; }
+.decision__text p::before { content: ""; display: inline-block; width: 0.55em; height: 0.55em; margin-right: 0.55em; border-radius: 50%; background: var(--cue); box-shadow: 0 0 18px var(--cue); vertical-align: 0.08em; }
 .decision--none .decision__text { flex-basis: 0; }
 
 .listen {
@@ -373,55 +418,57 @@ body:has(.app--stop) { background: #111a22; }
   align-items: center;
   gap: 10px;
   min-height: 52px;
-  padding: 8px 20px;
-  border: 3px solid currentColor;
+  padding: 8px 22px;
+  border: 0;
   border-radius: 999px;
-  background: transparent;
-  color: inherit;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink);
   font: inherit;
-  font-size: clamp(1rem, 1.4vw, 1.25rem);
+  font-size: clamp(1rem, 1.4vw, 1.2rem);
   font-weight: 700;
   cursor: pointer;
+  box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.5);
 }
-.listen svg { width: 26px; height: 26px; fill: currentColor; }
-.listen[aria-pressed="true"] { background: var(--ink); color: var(--text); border-color: var(--ink); }
-.listen:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+.listen svg { width: 24px; height: 24px; fill: currentColor; }
+.listen[aria-pressed="true"] { background: var(--ink); color: var(--text); box-shadow: inset 0 0 0 2px var(--text); }
+.listen:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
-/* A tira da linha. Os ônibus deslizam quando os minutos mudam. */
-.strip { grid-area: strip; padding: clamp(12px, 1.6vw, 20px) clamp(18px, 3vw, 44px) clamp(14px, 1.8vw, 24px); border-radius: var(--round); background: var(--surface); }
-.strip__title { color: var(--muted); font-size: clamp(0.85rem, 1.1vw, 1rem); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+/* A tira da linha: um fio fino, pontos pequenos e cápsulas de vidro para os ônibus, que deslizam quando os minutos mudam. */
+.strip { grid-area: strip; padding: clamp(14px, 1.8vw, 22px) clamp(20px, 3vw, 44px) clamp(14px, 1.8vw, 24px); border-radius: var(--round); }
+.strip__title { color: var(--muted); font-size: clamp(0.9rem, 1.1vw, 1rem); }
 .strip__track { position: relative; height: 122px; margin: 6px clamp(40px, 5vw, 72px) 0; }
-.strip__rail { position: absolute; top: 68px; left: 0; right: 0; height: 6px; border-radius: 3px; background: var(--line); }
+.strip__rail { position: absolute; top: 70px; left: 0; right: 0; height: 2px; border-radius: 1px; background: linear-gradient(90deg, transparent, var(--line) 12%, rgba(255, 255, 255, 0.4)); }
 .strip__stops { position: absolute; inset: 0; }
-.strip__stop { position: absolute; top: 62px; display: grid; justify-items: center; gap: 4px; width: 10em; margin-left: -5em; text-align: center; }
-.strip__dot { width: 18px; height: 18px; border: 4px solid var(--muted); border-radius: 50%; background: var(--bg); }
+.strip__stop { position: absolute; top: 65px; display: grid; justify-items: center; gap: 6px; width: 10em; margin-left: -5em; text-align: center; }
+.strip__dot { width: 12px; height: 12px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 2px var(--muted); }
 .strip__name { color: var(--muted); font-size: clamp(0.8rem, 1vw, 0.95rem); line-height: 1.15; }
-.strip__stop--here .strip__dot { width: 28px; height: 28px; margin-top: -5px; border-color: var(--text); background: var(--text); }
+.strip__stop--here .strip__dot { width: 22px; height: 22px; margin-top: -5px; background: var(--text); box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.14), 0 0 24px rgba(255, 255, 255, 0.5); }
 .strip__stop--here .strip__name { color: var(--text); font-weight: 700; }
-.strip__here { color: var(--accent); font-size: clamp(0.75rem, 0.9vw, 0.85rem); font-weight: 700; }
+.strip__here { color: var(--accent); font-size: clamp(0.75rem, 0.9vw, 0.85rem); }
 .strip__bus {
+  --cue: var(--muted);
   position: absolute;
   top: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   transform: translateX(-50%);
-  padding: 3px 12px;
+  padding: 4px 12px 4px 9px;
   border-radius: 999px;
-  background: var(--surface);
-  border: 2px dashed var(--muted);
   color: var(--text);
   font-size: clamp(0.8rem, 1vw, 0.95rem);
   font-weight: 700;
   white-space: nowrap;
   transition: left 1.2s ease;
 }
-.strip__bus::after { content: ""; position: absolute; left: 50%; bottom: -10px; width: 2px; height: 8px; margin-left: -1px; background: currentColor; }
-.strip__bus--row-1 { top: 32px; }
-.strip__bus--row-0::after { height: 38px; bottom: -40px; }
-.strip__bus--level-0, .strip__bus--level-1, .strip__bus--level-2, .strip__bus--level-3 { border: 0; color: var(--ink); }
-.strip__bus--level-0 { background: var(--fill-0); }
-.strip__bus--level-1 { background: var(--fill-1); }
-.strip__bus--level-2 { background: var(--fill-2); }
-.strip__bus--level-3 { background: var(--fill-3); }
-.strip__bus--level-0::after, .strip__bus--level-1::after, .strip__bus--level-2::after, .strip__bus--level-3::after { background: var(--muted); }
+.strip__bus::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--cue); box-shadow: 0 0 10px var(--cue); }
+.strip__bus::after { content: ""; position: absolute; left: 50%; bottom: -12px; width: 1px; height: 10px; background: var(--line); }
+.strip__bus--row-1 { top: 34px; }
+.strip__bus--row-0::after { height: 40px; bottom: -42px; }
+.strip__bus--level-0 { --cue: var(--fill-0); }
+.strip__bus--level-1 { --cue: var(--fill-1); }
+.strip__bus--level-2 { --cue: var(--fill-2); }
+.strip__bus--level-3 { --cue: var(--fill-3); }
 .strip__bus--beyond { transform: none; }
 @media (max-width: 560px) {
   .strip__track { margin-inline: 28px; }
@@ -431,16 +478,26 @@ body:has(.app--stop) { background: #111a22; }
 }
 
 /* Rodapé: letras miúdas, a ferramenta de quem opera e o idioma. */
-.stop__foot { grid-area: foot; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; padding: 0 4px; color: var(--muted); font-size: clamp(0.85rem, 1vw, 0.95rem); }
+.stop__foot { grid-area: foot; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; padding: 0 6px; color: var(--muted); font-size: clamp(0.85rem, 1vw, 0.95rem); }
 .stop__tools { display: inline-flex; align-items: center; gap: 14px; margin-left: auto; }
 .stop__foot .link { color: var(--muted); }
+.stop__foot .lang { border: 0; }
+
+/* Sem vidro: painéis sólidos, com o mesmo tingido. Vale para quem pede menos transparência no sistema. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .app--stop { --glass-base: var(--surface); --glass-sheen: linear-gradient(transparent, transparent); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .app--stop { --glass-base: var(--surface); --glass-sheen: linear-gradient(transparent, transparent); }
+  :is(.next, .later, .strip, .decision, .stop__line, .strip__bus, .source, .stop__foot .lang) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .crowd__person, .strip__bus { transition: none; }
+  .crowd__person, .strip__bus { transition: none; animation: none; }
   .table__row--new td { animation: none; }
 }
 
-/* Tela deitada baixa (notebook de 720 a 820 px de altura): tudo menor, para continuar cabendo sem rolar. */
+/* Tela deitada baixa (notebook de 720 a 920 px de altura): tudo menor, para continuar cabendo sem rolar. */
 @media (min-width: 900px) and (orientation: landscape) and (max-height: 920px) {
   .app--stop { --gap: 10px; padding: 12px 16px; }
   .stop { min-height: calc(100dvh - 24px); }
