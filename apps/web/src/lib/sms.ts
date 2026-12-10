@@ -1,5 +1,11 @@
 import { crowdLevel } from "@app/contract";
 import type { Arrival, Lang, StopBoard } from "@app/contract";
+import { en } from "../i18n/en";
+import { pt } from "../i18n/pt";
+import type { Texts } from "../i18n/pt";
+import { vehicleLabel } from "./labels";
+
+const TEXTS: Record<Lang, Texts> = { pt, en };
 
 /**
  * TEXTO DO SMS. O que a pessoa receberia ao consultar um ponto por mensagem, para quem não tem plano de dados.
@@ -41,7 +47,8 @@ function arrivalText(arrival: Arrival, lang: Lang): string {
   const words = WORDS[lang];
   const when = arrival.etaMinutes <= 0 ? words.arriving : words.inMinutes(arrival.etaMinutes);
   const level = arrival.occupancy.stale ? words.stale : words.levels[crowdLevel(arrival.occupancy.status)];
-  return `${plainText(arrival.occupancy.vehicle.label)} ${when}, ${level}.`;
+  const label = vehicleLabel(arrival.occupancy.vehicle, TEXTS[lang]);
+  return `${plainText(label)} ${when}, ${level}.`;
 }
 
 export function smsText(board: StopBoard, lang: Lang): string {

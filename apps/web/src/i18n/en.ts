@@ -14,6 +14,8 @@ export const en: Texts = {
   levels: ["Seats available", "Few seats", "Standing room only", "Full"],
   levelStale: "No recent data",
   levelOf: (level) => `level ${level} of 4`,
+  busName: (number) => `Bus ${number}`,
+  routeNames: { L1: "Terminal / Campus (loop)" },
   sourceCamera: "Onboard counter",
   sourceSimulator: "Simulated",
 
@@ -66,6 +68,7 @@ export const en: Texts = {
   adviceWait: (minutes) => `If you can, wait for the next one: it arrives ${minutes} min later and has seats.`,
   adviceBoard: "You can board the first bus.",
   boardError: "Could not load this stop.",
+  boardKeptNotice: (time) => `No connection. Board from ${time}. Trying again.`,
   boardUpdatedAt: (time) => `Updated at ${time}`,
   prototypeNote: "Prototype: arrival minutes are simulated.",
   backToPanel: "Operator panel",

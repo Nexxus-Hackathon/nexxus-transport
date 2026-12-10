@@ -5,6 +5,8 @@ import type { Arrival, StopBoard } from "@app/contract";
 import { api } from "../api";
 import { useI18n } from "../i18n";
 import { formatTime } from "../lib/format";
+import { keptBoardRemaining } from "../lib/keptBoard";
+import { routeLongName, vehicleLabel } from "../lib/labels";
 import { hashFor } from "../lib/route";
 import { adviceText, boardSpeech } from "../lib/speech";
 import { CrowdPeople } from "./CrowdPeople";
@@ -25,12 +27,14 @@ function Eta({ minutes }: { minutes: number }) {
   );
 }
 
-/** De onde vem a lotação: contagem ao vivo, com a hora, ou simulação. */
+/** De onde vem a lotação: contagem ao vivo, última contagem quando atrasada, ou simulação. */
 function SourceNote({ arrival }: { arrival: Arrival }) {
   const { t, lang } = useI18n();
-  const { source, updatedAt } = arrival.occupancy;
+  const { source, updatedAt, stale } = arrival.occupancy;
   if (source === "simulator") return <span className="source source--sim">{t.sourceSimulator}</span>;
-  return <span className="source">{updatedAt ? t.liveCountAt(formatTime(updatedAt, lang, { seconds: true })) : t.sourceCamera}</span>;
+  if (!updatedAt) return <span className="source">{t.sourceCamera}</span>;
+  const time = formatTime(updatedAt, lang, { seconds: true });
+  return <span className="source">{stale ? t.lastCountAt(time) : t.liveCountAt(time)}</span>;
 }
 
 /** O próximo ônibus em destaque: ocupa metade da tela, com o fundo tingido pela lotação. */
@@ -43,7 +47,7 @@ function NextArrival({ arrival, route }: { arrival: Arrival; route: StopBoard["r
       <p className="next__kicker">{t.nextBus}</p>
       <div className="next__eta"><Eta minutes={arrival.etaMinutes} /></div>
       <p className="next__vehicle">
-        {occupancy.vehicle.label} <span>{route.shortName} · {route.longName}</span>
+        {vehicleLabel(occupancy.vehicle, t)} <span>{route.shortName} · {routeLongName(route, t)}</span>
       </p>
       <CrowdPeople occupancy={occupancy} large detail />
       <p className="next__source"><SourceNote arrival={arrival} /></p>
@@ -58,7 +62,7 @@ function LaterArrival({ arrival }: { arrival: Arrival }) {
     <section className="later" aria-label={t.thenBus}>
       <p className="later__kicker">{t.thenBus}</p>
       <div className="later__row">
-        <p className="later__vehicle">{arrival.occupancy.vehicle.label}</p>
+        <p className="later__vehicle">{vehicleLabel(arrival.occupancy.vehicle, t)}</p>
         <Eta minutes={arrival.etaMinutes} />
       </div>
       <CrowdPeople occupancy={arrival.occupancy} detail />
@@ -109,9 +113,23 @@ function ListenButton({ board }: { board: StopBoard }) {
 export function StopDisplay({ stopId }: { stopId: string }) {
   const { t, lang } = useI18n();
   const board = useQuery({ queryKey: ["board", stopId], queryFn: () => api.getStopBoard(stopId), refetchInterval: REFRESH_MS });
+  const [tick, setTick] = useState(0);
+  // quadro mantido: a última atualização falhou, mas há um quadro anterior para mostrar
+  const kept = board.isError && board.data !== undefined;
+
+  useEffect(() => {
+    if (!kept) return;
+    const remaining = keptBoardRemaining(board.dataUpdatedAt, Date.now());
+    if (remaining === 0) return;
+    // as tentativas que falham não redesenham a tela: sem este relógio, o quadro mantido passaria do prazo sem sair.
+    // `tick` está nas dependências para o relógio ser armado de novo se disparar um instante antes da hora
+    const timer = setTimeout(() => setTick((n) => n + 1), remaining);
+    return () => clearTimeout(timer);
+  }, [kept, board.dataUpdatedAt, tick]);
 
   if (board.isPending) return <p className="notice">{t.loading}</p>;
-  if (board.isError) {
+  const expired = kept && keptBoardRemaining(board.dataUpdatedAt, Date.now()) === 0;
+  if (!board.data || expired) {
     return (
       <section className="panel">
         <p className="notice notice--bad" role="alert">
@@ -126,8 +144,10 @@ export function StopDisplay({ stopId }: { stopId: string }) {
   const { stop, route, arrivals, advice, weather, generatedAt } = board.data;
   const [next, later] = arrivals;
   const adviceLine = adviceText(advice, t);
+  const updatedTime = formatTime(generatedAt, lang, { seconds: true });
   return (
     <section className="stop" aria-labelledby="stop-title">
+      {kept && <p className="stop__notice" role="status">{t.boardKeptNotice(updatedTime)}</p>}
       <div className="stop__grid">
         {next ? <NextArrival arrival={next} route={route} /> : <section className="next next--empty"><p className="notice">{t.noArrivals}</p></section>}
 
@@ -135,7 +155,7 @@ export function StopDisplay({ stopId }: { stopId: string }) {
           <header className="stop__head">
             <h2 id="stop-title" className="stop__name">{stop.name}</h2>
             <span className="stop__clock">{formatTime(generatedAt, lang)}</span>
-            <p className="stop__route">{t.stopLine(route.shortName, route.longName)}</p>
+            <p className="stop__route">{t.stopLine(route.shortName, routeLongName(route, t))}</p>
           </header>
 
           {later && <LaterArrival arrival={later} />}
@@ -150,7 +170,7 @@ export function StopDisplay({ stopId }: { stopId: string }) {
       <footer className="stop__foot">
         <ListenButton board={board.data} />
         <WeatherLine weather={weather} />
-        <span>{t.boardUpdatedAt(formatTime(generatedAt, lang, { seconds: true }))}</span>
+        <span>{t.boardUpdatedAt(updatedTime)}</span>
         <span>{t.prototypeNote}</span>
         {weather && <span>{t.weatherCredit}</span>}
       </footer>

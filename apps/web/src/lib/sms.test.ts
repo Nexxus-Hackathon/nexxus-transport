@@ -20,7 +20,7 @@ function board(onboard1: number, onboard2: number, stale1 = false): StopBoard {
 describe("SMS simulado cabe em uma mensagem", () => {
   it("diz os dois próximos ônibus e a sugestão, sem acento", () => {
     expect(smsText(board(40, 10), "pt")).toBe("L1 Terminal: Onibus 1 em 3 min, so em pe. Onibus 2 em 8 min, com lugares. Se puder, espere 5 min a mais.");
-    expect(smsText(board(40, 10), "en")).toBe("L1 Terminal: Onibus 1 in 3 min, standing only. Onibus 2 in 8 min, seats available. If you can, wait 5 more min.");
+    expect(smsText(board(40, 10), "en")).toBe("L1 Terminal: Bus 1 in 3 min, standing only. Bus 2 in 8 min, seats available. If you can, wait 5 more min.");
     expect(smsText(board(10, 10), "pt")).toBe("L1 Terminal: Onibus 1 em 3 min, com lugares. Onibus 2 em 8 min, com lugares.");
     expect(smsText(board(40, 10, true), "pt")).toBe("L1 Terminal: Onibus 1 em 3 min, sem dado recente. Onibus 2 em 8 min, com lugares.");
   });

@@ -19,7 +19,7 @@ describe("Ouvir a tela do ponto", () => {
   });
 
   it("em inglês, a mesma fala", () => {
-    expect(boardSpeech(board, en)).toContain("Ônibus 1, 3 min, Standing room only.");
+    expect(boardSpeech(board, en)).toContain("Bus 1, 3 min, Standing room only.");
   });
 
   it("sem ônibus a caminho, a fala diz isso", () => {
