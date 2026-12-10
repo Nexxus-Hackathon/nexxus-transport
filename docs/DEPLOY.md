@@ -99,6 +99,26 @@ O `/api/health` diz o que está no ar: `{"ok":true,"data":"postgres"}` (`data: "
 
 Depois abra o link no celular, pelo 4G: é o teste que pega DNS, certificado e firewall.
 
+Para conferir que o contador alcança a demo pública, envie pessoas inventadas com o mesmo token do `.env` da máquina e veja a contagem aparecer em `#/painel`:
+
+```bash
+cd edge
+COUNTER_TOKEN=<valor do .env> python3 -m counter --source synthetic --api https://<domínio>/api --vehicle bus-1
+```
+
+## 6. Preparar a gravação da demo
+
+1. No `.env` da máquina, `VEHICLE_CAPACITY=bus-1:4:8`: o Ônibus 1 fica com 4 lugares e capacidade 8, e poucas pessoas passando por uma porta já mudam o nível de lotação. Mantenha `DEV_ROUTES=1` até o fim da gravação. Rode `bash deploy/vm/deploy.sh` para valer.
+2. Antes de cada tomada, zere as contagens e pare o relógio da simulação. Os ônibus ficam a 3 e a 8 minutos do Terminal até o próximo reset:
+
+   ```bash
+   curl -X POST -H "Authorization: Bearer <COUNTER_TOKEN>" -H 'Content-Type: application/json' \
+     -d '{"freeze": true}' https://<domínio>/api/dev/reset
+   ```
+
+   A resposta é `{"counts":0,"clock":"frozen"}`. Sem `{"freeze": true}`, o relógio volta a andar.
+3. Depois da gravação, se o reset não for mais necessário: `DEV_ROUTES=0` e `VEHICLE_CAPACITY=` vazio no `.env`, e `bash deploy/vm/deploy.sh` de novo.
+
 ## Máquina que já hospeda outras aplicações
 
 - Clone o repositório em uma pasta com nome próprio (por exemplo, `nexxus-transport`). Se o deploy for pelo GitHub, ponha o mesmo nome na variável `DEPLOY_DIR`.
