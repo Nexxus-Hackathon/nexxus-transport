@@ -21,7 +21,7 @@ Built for the [2027 WFEO Hackathon on Sustainable Transport Engineering](https:/
 - **Operator panel** (`apps/web`, `#/painel`): occupancy of each bus, the counts as they arrive, links to the screen of each stop, and the text of the SMS a passenger would receive.
 - **Both screens** are in Portuguese and English, follow the system's light or dark theme and fit a phone.
 - **Example mode**: the front end can run alone in the browser with the demo data, with no API (`npm run dev:mock`).
-- **GTFS-Realtime feed**: vehicle positions feed with `occupancy_status` and `occupancy_percentage`, so trip-planning apps that read this standard can show the same information.
+- **GTFS-Realtime feed**: vehicle positions feed with `occupancy_status` and `occupancy_percentage` for each bus whose counter sent a recent count, so trip-planning apps that read this standard can show the same information. A bus with no counter, or with a counter that stopped sending, is listed without occupancy.
 
 ## How to run
 
