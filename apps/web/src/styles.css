@@ -15,10 +15,12 @@
   /* Níveis de lotação, do mais vazio ao mais cheio. A cor reforça; o texto e os segmentos é que dizem o nível. */
   --level-0: #17703a;
   --level-1: #8a6100;
-  --level-2: #b4540a;
+  --level-2: #a04a08;
   --level-3: #b3261e;
   --radius: 10px;
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Atkinson Hyperlegible: desenhada para quem enxerga pouco. Vem no próprio front, sem chamar serviço de fora. */
+  --font: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
   color-scheme: light dark;
 }
 
@@ -51,10 +53,13 @@ body {
   line-height: 1.5;
 }
 
-h1, h2, p, ul { margin: 0; }
-ul { padding: 0; list-style: none; }
+h1, h2, p, ul, ol { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
 
-.app { max-width: 920px; margin: 0 auto; padding: 24px 16px 48px; }
+/* Só para leitor de tela. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.app { max-width: 1240px; margin: 0 auto; padding: 24px 16px 48px; }
 
 .app__header {
   display: flex;
@@ -70,6 +75,13 @@ ul { padding: 0; list-style: none; }
 .app__tagline { color: var(--muted); }
 .app__tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .app__main { display: grid; gap: 20px; }
+
+/* Painel em duas colunas na tela larga: à esquerda o que a demo prova (ônibus e contagens), à direita o resto. */
+.board-grid { display: grid; gap: 20px; align-items: start; }
+.board-grid__main, .board-grid__side { display: grid; gap: 20px; min-width: 0; }
+@media (min-width: 1100px) {
+  .board-grid { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+}
 
 .badge {
   padding: 4px 10px;
@@ -176,6 +188,10 @@ ul { padding: 0; list-style: none; }
 .table thead th { border-top: 0; }
 .table__number { text-align: right; font-variant-numeric: tabular-nums; }
 .table__short { white-space: nowrap; }
+.table td:first-child { font-family: var(--font-mono); }
+/* A contagem que acabou de chegar acende e apaga uma vez. */
+.table__row--new td { animation: row-new 2.4s ease-out; }
+@keyframes row-new { from { background: color-mix(in srgb, var(--accent) 22%, transparent); } to { background: transparent; } }
 .table th.table__number { text-align: right; }
 
 .sms {
@@ -185,121 +201,268 @@ ul { padding: 0; list-style: none; }
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 14px 14px 14px 4px;
-  font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.95rem;
   overflow-wrap: anywhere;
 }
 
 /*
- * Tela do ponto: o próximo ônibus ocupa metade da tela, com o fundo tingido pela lotação; o seguinte e a sugestão
- * ficam ao lado. Letra grande e pouco texto, para ler de longe em uma tela ou no celular.
+ * Tela do ponto: uma placa de embarque, sempre escura como as placas de informação ao passageiro. O próximo
+ * ônibus é um bloco inteiro na cor do nível, a decisão (esperar ou embarcar) é uma faixa de ponta a ponta e a tira
+ * da linha mostra onde os ônibus estão. A cor reforça; o texto e as pessoas desenhadas é que dizem o nível.
  */
-.app--stop { max-width: 1440px; }
-.stop { display: grid; gap: clamp(14px, 2.5vw, 24px); }
-.stop__grid {
+body:has(.app--stop) { background: #111a22; }
+.app--stop {
+  --bg: #111a22;
+  --surface: #1a2530;
+  --text: #f2f5f7;
+  --muted: #a9b6c3;
+  --line: #2c3a47;
+  --accent: #8ec5ff;
+  --accent-text: #0b1218;
+  --ink: #0b1218;
+  /* Preenchimentos dos níveis: o texto escuro fica acima de 6,8:1 em todos. */
+  --fill-0: #4cc77f;
+  --fill-1: #f4c542;
+  --fill-2: #ff9447;
+  --fill-3: #ff6b63;
+  --level-0: var(--fill-0);
+  --level-1: var(--fill-1);
+  --level-2: var(--fill-2);
+  --level-3: var(--fill-3);
+  --gap: clamp(10px, 1.4vw, 20px);
+  --round: clamp(14px, 1.6vw, 22px);
+  max-width: none;
+  min-height: 100dvh;
+  padding: clamp(12px, 2vw, 32px);
+  background: var(--bg);
+  color: var(--text);
+  color-scheme: dark;
+}
+
+.stop {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  overflow: hidden;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 18px;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-areas:
+    "notice notice"
+    "head head"
+    "next later"
+    "next strip"
+    "decision decision"
+    "foot foot";
+  gap: var(--gap);
 }
-.stop__side { display: flex; flex-direction: column; gap: clamp(20px, 3vw, 36px); padding: clamp(20px, 4vw, 56px); }
-.stop__head { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
-.stop__name { font-size: clamp(1.6rem, 3.6vw, 2.6rem); line-height: 1.1; letter-spacing: -0.02em; }
-.stop__clock { font-size: clamp(1.6rem, 3.6vw, 2.6rem); color: var(--muted); font-variant-numeric: tabular-nums; }
-.stop__route { grid-column: 1 / -1; color: var(--muted); font-size: clamp(0.95rem, 1.6vw, 1.15rem); }
-.stop__notice { padding: 10px 16px; border: 1px dashed var(--muted); border-radius: 12px; background: var(--surface); color: var(--text); font-size: clamp(0.95rem, 1.6vw, 1.15rem); }
-.stop__foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 24px;
-  padding: 14px clamp(16px, 3vw, 28px);
+.stop--single .next { grid-column: 1 / -1; grid-row: 3 / 4; }
+.stop--single { grid-template-areas: "notice notice" "head head" "next next" "strip strip" "decision decision" "foot foot"; }
+
+/* Tela deitada de verdade (monitor no ponto, captura do vídeo): tudo numa tela, sem rolar. */
+@media (min-width: 900px) and (orientation: landscape) {
+  .stop { min-height: calc(100dvh - 2 * clamp(12px, 2vw, 32px)); grid-template-rows: auto auto 1fr auto auto auto; }
+}
+/* Em pé (totem) e no celular: uma coluna, com a decisão logo depois do próximo ônibus. */
+@media (max-width: 899px), (orientation: portrait) {
+  .stop, .stop--single {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "notice" "head" "next" "decision" "later" "strip" "foot";
+  }
+  .stop--single .next { grid-column: auto; grid-row: auto; }
+}
+
+.stop__notice { grid-area: notice; padding: 10px 16px; border: 2px dashed var(--fill-1); border-radius: var(--round); color: var(--text); font-size: clamp(1rem, 1.6vw, 1.3rem); font-weight: 700; }
+
+/* Cabeçalho: a linha, o nome do ponto e a hora. É o que ancora a leitura. */
+.stop__head { grid-area: head; display: flex; align-items: center; gap: clamp(12px, 2vw, 28px); padding: 4px 4px 0; }
+.stop__line {
+  flex: none;
+  padding: 0.1em 0.45em;
+  border-radius: 0.3em;
   background: var(--text);
-  color: var(--bg);
-  border-radius: 14px;
-  font-size: 0.95rem;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: clamp(1.4rem, 3vw, 2.8rem);
+  line-height: 1.1;
 }
+.stop__title { min-width: 0; }
+.stop__name { font-size: clamp(2rem, 4.2vw, 3.8rem); font-weight: 700; line-height: 1; letter-spacing: -0.01em; }
+.stop__route { margin-top: 0.3em; color: var(--muted); font-size: clamp(0.95rem, 1.4vw, 1.3rem); }
+.stop__clock { margin-left: auto; color: var(--text); font-family: var(--font-mono); font-weight: 500; font-size: clamp(1.8rem, 4vw, 3.6rem); font-variant-numeric: tabular-nums; }
 
 /* O tempo até chegar: número grande, unidade menor ao lado. */
-.eta { font-weight: 700; line-height: 0.9; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.eta small { font-size: 0.32em; font-weight: 400; letter-spacing: 0; margin-left: 0.15em; color: var(--muted); }
-.eta--now { letter-spacing: -0.02em; }
+.eta { font-family: var(--font-mono); font-weight: 700; line-height: 0.85; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.eta small { font-family: var(--font); font-size: 0.3em; font-weight: 700; letter-spacing: 0; margin-left: 0.12em; }
+.eta--now { font-family: var(--font); letter-spacing: -0.01em; }
 
-/* Destaque do próximo ônibus. O fundo leva um pouco da cor do nível; o texto continua dizendo o nível. */
-.next { --tint: var(--muted); display: flex; flex-direction: column; gap: clamp(10px, 1.6vw, 18px); padding: clamp(20px, 4vw, 56px); background: color-mix(in srgb, var(--tint) 12%, var(--surface)); }
-.next--level-0 { --tint: var(--level-0); }
-.next--level-1 { --tint: var(--level-1); }
-.next--level-2 { --tint: var(--level-2); }
-.next--level-3 { --tint: var(--level-3); }
-.next--empty { justify-content: center; }
-.next__kicker { font-weight: 600; font-size: clamp(1rem, 1.8vw, 1.3rem); color: color-mix(in srgb, var(--tint) 70%, var(--text)); }
-.next__eta { margin-top: auto; font-size: clamp(5rem, 15vw, 13rem); }
+/* O próximo ônibus: o único lugar com cor forte na tela. */
+.next {
+  --fill: var(--surface);
+  grid-area: next;
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  gap: clamp(10px, 1.6vw, 20px);
+  min-height: 0;
+  padding: clamp(18px, 3vw, 44px);
+  border-radius: var(--round);
+  background: var(--fill);
+  color: var(--ink);
+}
+.next--level-0 { --fill: var(--fill-0); }
+.next--level-1 { --fill: var(--fill-1); }
+.next--level-2 { --fill: var(--fill-2); }
+.next--level-3 { --fill: var(--fill-3); }
+.next--stale, .next--empty { color: var(--text); border: 2px dashed var(--muted); }
+.next--empty { place-content: center; }
+.next__none { font-size: clamp(1.4rem, 3vw, 2.4rem); font-weight: 700; }
+.next__top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.next__kicker { font-size: clamp(0.95rem, 1.4vw, 1.3rem); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.next__vehicle { font-size: clamp(1.5rem, 3vw, 2.8rem); font-weight: 700; line-height: 1.1; }
+.next__eta { align-self: center; line-height: 0.9; font-size: clamp(5rem, min(15vw, 24vh), 15rem); }
 .next__eta .eta--now { font-size: 0.45em; }
-.next__vehicle { font-size: clamp(1.5rem, 3.4vw, 2.6rem); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
-.next__vehicle span { font-weight: 400; color: var(--muted); }
-.next__source { margin-top: 4px; }
 
 /* O ônibus seguinte. */
-.later { display: grid; gap: 12px; }
-.later__kicker { font-weight: 600; color: var(--muted); }
-.later__row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
-.later__vehicle { font-size: clamp(1.4rem, 2.8vw, 2.2rem); font-weight: 600; letter-spacing: -0.02em; }
-.later .eta { font-size: clamp(2.6rem, 6vw, 5rem); }
+.later { grid-area: later; display: grid; align-content: center; gap: clamp(10px, 1.6vw, 18px); padding: clamp(18px, 3vw, 44px); border-radius: var(--round); background: var(--surface); }
+.later__kicker { color: var(--muted); font-size: clamp(0.95rem, 1.4vw, 1.3rem); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.later__row { line-height: 1; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.later__vehicle { font-size: clamp(1.5rem, 3vw, 2.8rem); font-weight: 700; line-height: 1.1; }
+.later .eta { font-size: clamp(3rem, min(8vw, 12vh), 7rem); }
 
-/* Lotação em quatro pessoas, com o nível escrito ao lado. */
+/* Lotação em quatro pessoas: cheias são o nível, vazias ficam só no contorno. */
 .crowd { display: flex; align-items: center; gap: 14px; color: var(--muted); }
 .crowd--level-0 { color: var(--level-0); }
 .crowd--level-1 { color: var(--level-1); }
 .crowd--level-2 { color: var(--level-2); }
 .crowd--level-3 { color: var(--level-3); }
-.crowd__people { display: flex; gap: 3px; flex: none; }
-.crowd__person { width: 14px; height: 28px; fill: var(--line); }
+.next .crowd { color: var(--ink); }
+.next--stale .crowd { color: var(--muted); }
+.crowd__people { display: flex; gap: 4px; flex: none; }
+.crowd__person { width: 16px; height: 32px; fill: none; stroke: currentColor; stroke-width: 1.6; transition: fill 0.4s ease; }
 .crowd__person--on { fill: currentColor; }
-.crowd--stale .crowd__person { fill: none; stroke: var(--muted); stroke-dasharray: 2 2; }
+.crowd--stale .crowd__person { stroke-dasharray: 2 2; }
 .crowd__text { display: grid; }
-.crowd__label { font-weight: 700; font-size: clamp(1.05rem, 1.8vw, 1.35rem); }
-.crowd__detail { color: var(--text); font-size: clamp(0.9rem, 1.4vw, 1.05rem); }
-.crowd--large { gap: 20px; }
-.crowd--large .crowd__person { width: clamp(20px, 2.4vw, 32px); height: clamp(40px, 4.8vw, 64px); }
-.crowd--large .crowd__label { font-size: clamp(1.5rem, 3vw, 2.4rem); }
-.crowd--large .crowd__detail { font-size: clamp(1rem, 1.8vw, 1.4rem); }
+.crowd__label { font-weight: 700; font-size: clamp(1.15rem, 1.9vw, 1.6rem); line-height: 1.15; }
+.crowd__detail { color: var(--text); font-size: clamp(0.95rem, 1.4vw, 1.2rem); }
+.next .crowd__detail { color: var(--ink); }
+.crowd--large { gap: clamp(14px, 2vw, 24px); }
+.crowd--large .crowd__person { width: clamp(22px, 2.6vw, 40px); height: clamp(44px, 5.2vw, 80px); stroke-width: 1.3; }
+.crowd--large .crowd__label { font-size: clamp(1.6rem, 3.2vw, 3rem); }
+.crowd--large .crowd__detail { font-size: clamp(1.05rem, 1.8vw, 1.6rem); }
 
-.source { display: inline-block; padding: 6px 12px; border-radius: 8px; background: var(--surface); color: var(--text); font-size: 0.95rem; }
+.source { display: inline-block; padding: 6px 12px; border-radius: 8px; background: var(--bg); color: var(--text); font-size: clamp(0.9rem, 1.1vw, 1.05rem); }
 .source--sim { color: var(--muted); border: 1px dashed var(--muted); background: transparent; }
+.next .source { background: color-mix(in srgb, var(--ink) 14%, transparent); color: var(--ink); }
 
-.advice {
-  margin-top: auto;
-  padding: clamp(14px, 2.2vw, 24px);
-  border-radius: 14px;
-  font-size: clamp(1.1rem, 2.2vw, 1.6rem);
-  font-weight: 600;
-  line-height: 1.3;
+/* A decisão: esperar (âmbar) ou embarcar (verde), de ponta a ponta. O botão Ouvir lê o quadro inteiro. */
+.decision {
+  grid-area: decision;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  padding: clamp(14px, 2vw, 28px) clamp(18px, 3vw, 44px);
+  border-radius: var(--round);
+  background: var(--surface);
+  color: var(--text);
 }
-.advice--wait { background: color-mix(in srgb, var(--level-0) 12%, var(--surface)); color: var(--text); }
-.advice--board { background: color-mix(in srgb, var(--level-0) 12%, var(--surface)); color: var(--text); }
+.decision--wait { background: var(--fill-1); color: var(--ink); }
+.decision--board { background: var(--fill-0); color: var(--ink); }
+.decision__text { flex: 1 1 320px; font-size: clamp(1.3rem, 2.6vw, 2.5rem); font-weight: 700; line-height: 1.2; }
+.decision--none .decision__text { flex-basis: 0; }
 
-/* Ouvir: botão grande o bastante para tocar com facilidade. */
 .listen {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  min-height: 44px;
-  padding: 8px 16px;
-  border: 2px solid currentColor;
-  border-radius: 10px;
+  min-height: 52px;
+  padding: 8px 20px;
+  border: 3px solid currentColor;
+  border-radius: 999px;
   background: transparent;
   color: inherit;
   font: inherit;
-  font-weight: 600;
+  font-size: clamp(1rem, 1.4vw, 1.25rem);
+  font-weight: 700;
   cursor: pointer;
 }
-.listen svg { width: 24px; height: 24px; fill: currentColor; }
-.listen[aria-pressed="true"] { background: var(--bg); color: var(--text); }
-.listen:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-.stop__foot .weather { color: inherit; }
+.listen svg { width: 26px; height: 26px; fill: currentColor; }
+.listen[aria-pressed="true"] { background: var(--ink); color: var(--text); border-color: var(--ink); }
+.listen:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
 
-@media (max-width: 760px) {
-  .stop__grid { grid-template-columns: 1fr; }
+/* A tira da linha. Os ônibus deslizam quando os minutos mudam. */
+.strip { grid-area: strip; padding: clamp(12px, 1.6vw, 20px) clamp(18px, 3vw, 44px) clamp(14px, 1.8vw, 24px); border-radius: var(--round); background: var(--surface); }
+.strip__title { color: var(--muted); font-size: clamp(0.85rem, 1.1vw, 1rem); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.strip__track { position: relative; height: 122px; margin: 6px clamp(40px, 5vw, 72px) 0; }
+.strip__rail { position: absolute; top: 68px; left: 0; right: 0; height: 6px; border-radius: 3px; background: var(--line); }
+.strip__stops { position: absolute; inset: 0; }
+.strip__stop { position: absolute; top: 62px; display: grid; justify-items: center; gap: 4px; width: 10em; margin-left: -5em; text-align: center; }
+.strip__dot { width: 18px; height: 18px; border: 4px solid var(--muted); border-radius: 50%; background: var(--bg); }
+.strip__name { color: var(--muted); font-size: clamp(0.8rem, 1vw, 0.95rem); line-height: 1.15; }
+.strip__stop--here .strip__dot { width: 28px; height: 28px; margin-top: -5px; border-color: var(--text); background: var(--text); }
+.strip__stop--here .strip__name { color: var(--text); font-weight: 700; }
+.strip__here { color: var(--accent); font-size: clamp(0.75rem, 0.9vw, 0.85rem); font-weight: 700; }
+.strip__bus {
+  position: absolute;
+  top: 2px;
+  transform: translateX(-50%);
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 2px dashed var(--muted);
+  color: var(--text);
+  font-size: clamp(0.8rem, 1vw, 0.95rem);
+  font-weight: 700;
+  white-space: nowrap;
+  transition: left 1.2s ease;
+}
+.strip__bus::after { content: ""; position: absolute; left: 50%; bottom: -10px; width: 2px; height: 8px; margin-left: -1px; background: currentColor; }
+.strip__bus--row-1 { top: 32px; }
+.strip__bus--row-0::after { height: 38px; bottom: -40px; }
+.strip__bus--level-0, .strip__bus--level-1, .strip__bus--level-2, .strip__bus--level-3 { border: 0; color: var(--ink); }
+.strip__bus--level-0 { background: var(--fill-0); }
+.strip__bus--level-1 { background: var(--fill-1); }
+.strip__bus--level-2 { background: var(--fill-2); }
+.strip__bus--level-3 { background: var(--fill-3); }
+.strip__bus--level-0::after, .strip__bus--level-1::after, .strip__bus--level-2::after, .strip__bus--level-3::after { background: var(--muted); }
+.strip__bus--beyond { transform: none; }
+@media (max-width: 560px) {
+  .strip__track { margin-inline: 28px; }
+  .strip__stop { width: 4em; margin-left: -2em; }
+  .strip__here { white-space: nowrap; }
+  .strip__stop:not(.strip__stop--here) .strip__name { font-size: 0.72rem; }
+}
+
+/* Rodapé: letras miúdas, a ferramenta de quem opera e o idioma. */
+.stop__foot { grid-area: foot; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; padding: 0 4px; color: var(--muted); font-size: clamp(0.85rem, 1vw, 0.95rem); }
+.stop__tools { display: inline-flex; align-items: center; gap: 14px; margin-left: auto; }
+.stop__foot .link { color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .crowd__person, .strip__bus { transition: none; }
+  .table__row--new td { animation: none; }
+}
+
+/* Tela deitada baixa (notebook de 720 a 820 px de altura): tudo menor, para continuar cabendo sem rolar. */
+@media (min-width: 900px) and (orientation: landscape) and (max-height: 920px) {
+  .app--stop { --gap: 10px; padding: 12px 16px; }
+  .stop { min-height: calc(100dvh - 24px); }
+  .stop__name { font-size: 2.4rem; }
+  .stop__line, .stop__clock { font-size: 2rem; }
+  .next, .later { padding: 16px 24px; gap: 8px; }
+  .stop .next__eta { font-size: min(13vw, 22vh); }
+  .crowd--large .crowd__person { width: 22px; height: 44px; }
+  .crowd--large .crowd__label { font-size: 1.7rem; }
+  .crowd--large .crowd__detail { font-size: 1.05rem; }
+  .later .eta { font-size: 3rem; }
+  .decision { padding: 12px 24px; }
+  .decision__text { font-size: clamp(1.25rem, 1.9vw, 1.6rem); }
+  .listen { min-height: 44px; }
+  .strip { padding: 10px 24px 12px; }
+  .strip__track { height: 100px; }
+  /* sem espaço para a terceira linha: o ponto maior e o nome em negrito já marcam onde a pessoa está */
+  .strip__here { display: none; }
+}
+
+/* Totem em pé: o próximo ônibus ocupa o que sobra da altura. */
+@media (min-width: 700px) and (orientation: portrait) {
+  .stop .next__eta { font-size: min(34vw, 22vh); }
+  .stop { min-height: calc(100dvh - 2 * clamp(12px, 2vw, 32px)); grid-template-rows: auto auto minmax(0, 1fr) auto auto auto auto; }
 }

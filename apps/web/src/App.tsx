@@ -1,14 +1,12 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { Lang } from "@app/contract";
 import { API_MODE, api } from "./api";
 import { OperatorPanel } from "./components/OperatorPanel";
 import { StopDisplay } from "./components/StopDisplay";
+import { LangSwitch } from "./components/LangSwitch";
 import { useI18n } from "./i18n";
-import { hashFor, parseHash } from "./lib/route";
+import { parseHash } from "./lib/route";
 import type { Screen } from "./lib/route";
-
-const LANGS: Lang[] = ["pt", "en"];
 
 /** Diz de onde a tela está tirando os dados: é a primeira coisa a olhar quando algo parece errado na demo. */
 function StatusBadge() {
@@ -37,40 +35,33 @@ function useScreen(): Screen {
 }
 
 export function App() {
-  const { t, lang, setLang } = useI18n();
+  const { t } = useI18n();
   const screen = useScreen();
 
+  // A tela do ponto é uma placa pública: ocupa a tela inteira, sem o cabeçalho de quem opera a demo.
+  if (screen.name === "stop") {
+    return (
+      <main className="app app--stop">
+        <StopDisplay key={screen.stopId} stopId={screen.stopId} />
+      </main>
+    );
+  }
+
   return (
-    <div className={`app${screen.name === "stop" ? " app--stop" : ""}`}>
+    <div className="app">
       <header className="app__header">
         <div>
           <h1 className="app__title">{t.appName}</h1>
-          {screen.name === "panel" ? (
-            <p className="app__tagline">{t.tagline}</p>
-          ) : (
-            <p className="app__tagline"><a className="link" href={hashFor({ name: "panel" })}>{t.backToPanel}</a></p>
-          )}
+          <p className="app__tagline">{t.tagline}</p>
         </div>
         <div className="app__tools">
           <StatusBadge />
-          <div className="lang" role="group" aria-label="Idioma / Language">
-            {LANGS.map((code) => (
-              <button
-                key={code}
-                type="button"
-                className={`lang__option${code === lang ? " lang__option--active" : ""}`}
-                aria-pressed={code === lang}
-                onClick={() => setLang(code)}
-              >
-                {code.toUpperCase()}
-              </button>
-            ))}
-          </div>
+          <LangSwitch />
         </div>
       </header>
 
       <main className="app__main">
-        {screen.name === "stop" ? <StopDisplay key={screen.stopId} stopId={screen.stopId} /> : <OperatorPanel />}
+        <OperatorPanel />
       </main>
     </div>
   );

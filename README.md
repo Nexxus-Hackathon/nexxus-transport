@@ -10,16 +10,16 @@ Built for the [2027 WFEO Hackathon on Sustainable Transport Engineering](https:/
 
 | | |
 |---|---|
-| ![Operator panel with the occupancy of two buses, the weather and the counts received](docs/panel.png) | ![Stop display with the next bus in large type, its occupancy as four people, the bus after it and the suggestion to board](docs/stop.png) |
-| **Operator panel.** Occupancy of each bus, the counts as they arrive (with the delay of the ones that waited in the offline queue), the weather stored with each count, and the text of the SMS a passenger would receive. | **Stop display.** The next bus takes half the screen, tinted by how full it is, with the minutes in large type. Occupancy is drawn as four people and written out ("2 of 4 · Few seats", "21 on board, 36 seats"), so it does not depend on colour. The bus after it and the suggestion to board or wait sit beside it, and a Listen button reads the board aloud. |
+| ![Operator panel with the occupancy of two buses, the weather and the counts received](docs/panel.png) | ![Stop display: the next bus as a block coloured by how full it is, the bus after it, the suggestion to wait in a full-width band and the strip of the route with both buses](docs/stop.png) |
+| **Operator panel.** Occupancy of each bus, the counts as they arrive (with the delay of the ones that waited in the offline queue), the weather stored with each count, and the text of the SMS a passenger would receive. | **Stop display.** Made to be read from a distance, in a typeface designed for low vision (Atkinson Hyperlegible). The next bus is a block in the colour of its occupancy, with the minutes in large type. Occupancy is drawn as four people and written out ("Standing room only", "6 on board, 4 seats"), so it does not depend on colour. The suggestion to wait or board runs across the screen, with a Listen button that reads the board aloud, and a strip of the route shows where both buses are. It fills a landscape monitor, a portrait kiosk and a phone. |
 
 ## What is in the prototype
 
 - **On-board counter** (`edge/`): person detection with TensorFlow Lite, a tracker and a counting line. It has run on the Coral Dev Board with the Edge TPU. Events are written to disk before being sent, so a bus without signal loses nothing. See [`edge/README.md`](edge/README.md).
 - **API** (`apps/api`): receives the counts, ignores repeated ones, keeps the occupancy of each bus and stores the weather at the moment of each count.
-- **Stop display** (`apps/web`, `#/ponto/<stop id>`): the next bus in large type with its occupancy, the bus after it, the suggestion to board or wait, and the weather. A Listen button reads the board aloud with the browser's own speech synthesis; it is hidden where the browser has none. Screen readers hear the suggestion when it changes.
+- **Stop display** (`apps/web`, `#/ponto/<stop id>`): the next bus in large type with its occupancy, the bus after it, the suggestion to board or wait, a strip of the route with the position of each bus, and the weather. A Listen button reads the board aloud with the browser's own speech synthesis; it is hidden where the browser has none. Screen readers hear the suggestion when it changes.
 - **Operator panel** (`apps/web`, `#/painel`): occupancy of each bus, the counts as they arrive, links to the screen of each stop, and the text of the SMS a passenger would receive.
-- **Both screens** are in Portuguese and English, follow the system's light or dark theme and fit a phone.
+- **Both screens** are in Portuguese and English and fit a phone. The operator panel follows the system's light or dark theme; the stop display is always dark, like the passenger information signs it stands for.
 - **Example mode**: the front end can run alone in the browser with the demo data, with no API (`npm run dev:mock`).
 - **GTFS-Realtime feed**: vehicle positions feed with `occupancy_status` and `occupancy_percentage` for each bus whose counter sent a recent count, so trip-planning apps that read this standard can show the same information. A bus with no counter, or with a counter that stopped sending, is listed without occupancy.
 
