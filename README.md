@@ -33,7 +33,19 @@ Measured on 26 and 29 November and 2 December 2026 on a Coral Dev Board (Mendel 
 | Whole counter on the OpenCV sample video (795 frames, 768x576), sending to the API | 27.7 frames/s | 3.3 frames/s |
 | Live USB webcam (640x480), sending to the API with PostgreSQL | 22.9 frames/s in good light, 10.6 frames/s in a dimmer room | not measured |
 
-On a 64-second corridor clip with one person passing at a time, the board with the Edge TPU and a laptop CPU both counted 4 entries and 5 exits, equal to the hand count. The clip shows that the chain works; it is not an accuracy figure. The steps to repeat the measurements are in [`edge/README.md`](edge/README.md).
+On a 64-second corridor clip with one person passing at a time, the board with the Edge TPU and a laptop CPU both counted 4 entries and 5 exits, equal to the hand count. The clip shows that the chain works; it is not an accuracy figure.
+
+A 16-minute live run on 9 December 2026, with the USB webcam about 1.6 m high looking along a library corridor and the board sending to the API, was checked against a hand count made from a phone video of the same run. People walked in and out of a gap between shelves, alone and in groups of two to four.
+
+| | Hand count | Board | Difference |
+|---|---|---|---|
+| Into the gap | 32 | 30 | 6% |
+| Out of the gap | 20 | 19 | 5% |
+| Walking along the corridor without using the gap | 8 passages | 3 counts | should be 0 |
+
+On this run the board's `--inside` was set to the opposite side of the line from the one the hand count called inside, so the board's boardings are compared with the hand count's alightings and the other way round. Matching each hand-counted passage with a board count a few seconds before or after, 12 of the 52 passages were missed and 9 counts had no passage; on the totals they cancel out. The misses and extra counts are mostly people walking two or more together or standing still in view. It is one run, indoors, with the camera looking along a corridor rather than across a bus door.
+
+The steps to repeat the measurements are in [`edge/README.md`](edge/README.md).
 
 ## How to run
 
@@ -136,7 +148,7 @@ The variables live in the `.env` file at the root; the commented model is `.env.
 
 ## Limitations
 
-- Counting accuracy at a doorway or a bus door has not been measured. The counter has run on the board with recorded video and live with a USB webcam indoors, not inside a bus.
+- Counting accuracy has been measured on one live run in a library corridor (5% to 6% off on the totals, with missed and extra counts that cancel out, mostly in groups), not at a bus door or inside a bus.
 - In a dimmer room the live webcam delivered about 10 frames/s, against about 23 in good light.
 - If the camera disconnects, the counter stops and has to be started again. There is no reconnect and no service unit in the repository.
 - In English mode the names of the stops stay in Portuguese, because they are data.
