@@ -31,3 +31,12 @@ interno/
 edge/models/
 preview.jpg
 preview.tmp.jpg
+.validate-cache/
+
+# Vídeos gravados para medir a contagem mostram pessoas: nunca entram no repositório.
+clips/
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
