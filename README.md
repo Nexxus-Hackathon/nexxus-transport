@@ -15,13 +15,25 @@ Built for the [2027 WFEO Hackathon on Sustainable Transport Engineering](https:/
 
 ## What is in the prototype
 
-- **On-board counter** (`edge/`): person detection with TensorFlow Lite, a tracker and a counting line. Events are written to disk before being sent, so a bus without signal loses nothing. See [`edge/README.md`](edge/README.md).
+- **On-board counter** (`edge/`): person detection with TensorFlow Lite, a tracker and a counting line. It has run on the Coral Dev Board with the Edge TPU. Events are written to disk before being sent, so a bus without signal loses nothing. See [`edge/README.md`](edge/README.md).
 - **API** (`apps/api`): receives the counts, ignores repeated ones, keeps the occupancy of each bus and stores the weather at the moment of each count.
 - **Stop display** (`apps/web`, `#/ponto/<stop id>`): the next bus in large type with its occupancy, the bus after it, the suggestion to board or wait, and the weather. A Listen button reads the board aloud with the browser's own speech synthesis; it is hidden where the browser has none. Screen readers hear the suggestion when it changes.
 - **Operator panel** (`apps/web`, `#/painel`): occupancy of each bus, the counts as they arrive, links to the screen of each stop, and the text of the SMS a passenger would receive.
 - **Both screens** are in Portuguese and English, follow the system's light or dark theme and fit a phone.
 - **Example mode**: the front end can run alone in the browser with the demo data, with no API (`npm run dev:mock`).
 - **GTFS-Realtime feed**: vehicle positions feed with `occupancy_status` and `occupancy_percentage` for each bus whose counter sent a recent count, so trip-planning apps that read this standard can show the same information. A bus with no counter, or with a counter that stopped sending, is listed without occupancy.
+
+## Measured on the board
+
+Measured on 26 and 29 November and 2 December 2026 on a Coral Dev Board (Mendel Linux, Python 3.7.3).
+
+| What | With the Edge TPU | On the board's CPU |
+|---|---|---|
+| Detection only (SSD MobileNet v2, 300x300), per frame | 14.7 ms (about 68 frames/s) | 285.6 ms (about 3.5 frames/s) |
+| Whole counter on the OpenCV sample video (795 frames, 768x576), sending to the API | 27.7 frames/s | 3.3 frames/s |
+| Live USB webcam (640x480), sending to the API with PostgreSQL | 22.9 frames/s in good light, 10.6 frames/s in a dimmer room | not measured |
+
+On a 64-second corridor clip with one person passing at a time, the board with the Edge TPU and a laptop CPU both counted 4 entries and 5 exits, equal to the hand count. The clip shows that the chain works; it is not an accuracy figure. The steps to repeat the measurements are in [`edge/README.md`](edge/README.md).
 
 ## How to run
 
@@ -118,13 +130,17 @@ The variables live in the `.env` file at the root; the commented model is `.env.
 
 - **Route, stops and vehicles**: invented for the demo (one circular route with six stops and two buses). They are not a real line.
 - **Positions and minutes to arrival**: simulated from a clock that starts when the demo is reset. The prototype has no GPS.
-- **Passenger counts**: whatever a counter sends. A bus that has no recent count shows a simulated occupancy and is labelled as such on the screens.
+- **Passenger counts**: whatever a counter sends. A bus that has never sent a count shows a simulated occupancy and is labelled as such on the screens. A bus whose counter stopped sending (no count for 10 minutes) shows "no recent data" and no occupancy level.
 - **Weather**: [Open-Meteo](https://open-meteo.com/) forecast API, current conditions, licensed under CC BY 4.0.
 - **Feed format**: [GTFS Realtime](https://gtfs.org/documentation/realtime/reference/), an open specification.
 
 ## Limitations
 
-- The counter has been run on a computer with a recorded video and with made-up people. It has not yet been run on the Coral Dev Board, and its accuracy at a real bus door has not been measured.
+- Counting accuracy at a doorway or a bus door has not been measured. The counter has run on the board with recorded video and live with a USB webcam indoors, not inside a bus.
+- In a dimmer room the live webcam delivered about 10 frames/s, against about 23 in good light.
+- If the camera disconnects, the counter stops and has to be started again. There is no reconnect and no service unit in the repository.
+- In English mode the names of the stops stay in Portuguese, because they are data.
+- The board has no battery clock: its time must be set, or it must reach the network, before counting.
 - Positions and arrival times are simulated; only the occupancy can come from a real device.
 - The occupancy of a bus is the running sum of boardings minus alightings since the last reset, so a counting error stays until then. There is no way yet to set a single bus back to zero at the terminal.
 - The SMS is shown as text on the panel. No message is sent.

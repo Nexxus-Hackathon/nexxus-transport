@@ -1,9 +1,9 @@
 {
-  "name": "hackathon-app",
+  "name": "nexxus-transport",
   "private": true,
   "license": "MIT",
   "version": "0.1.0",
-  "description": "Template de hackathon: contrato compartilhado, API NestJS e front React.",
+  "description": "Lotação dos ônibus no ponto e antes do embarque, a partir de um contador com câmera dentro do ônibus que envia só números.",
   "workspaces": ["packages/*", "apps/*"],
   "engines": { "node": ">=22" },
   "scripts": {
