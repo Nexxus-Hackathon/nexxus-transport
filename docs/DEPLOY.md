@@ -2,15 +2,26 @@
 
 Como pôr a aplicação num endereço público, para a demo e a submissão.
 
-O desenho: uma máquina Linux roda `docker compose up -d --build` com o `docker-compose.yml` da raiz. O Caddy fica na frente, cuida do HTTPS e repassa para o front (`127.0.0.1:8080`). O nginx do front serve a página e repassa `/api` para a API. O banco, se ligado, só é alcançado pela API.
+O desenho: uma máquina Linux roda `docker compose up -d --build` com o `docker-compose.yml` da raiz. O Caddy fica na frente, cuida do HTTPS e repassa para o front (`127.0.0.1:<WEB_PORT>`). O nginx do front serve a página e repassa `/api` para a API. O banco, se ligado, só é alcançado pela API.
 
 ```
-visitante ──HTTPS──▶ Caddy ──▶ web (nginx, :8080) ──/api──▶ api ──▶ db
+visitante ──HTTPS──▶ Caddy ──▶ web (nginx, 127.0.0.1:<WEB_PORT>) ──/api──▶ api ──▶ db
 ```
 
-## 1. Preparar a máquina (uma vez)
+Quem administra a máquina faz as seções 1, 2 e 4 uma vez. Depois disso, o time publica pelo GitHub Actions (seção 3), sem entrar na máquina: a chave que o workflow usa só consegue rodar o deploy.
 
-Uma máquina pequena com Ubuntu basta (1 vCPU e 2 GB de memória; o build do front é a parte que mais pede memória).
+Valores usados neste guia:
+
+| O quê | Valor |
+|---|---|
+| Usuário na máquina | `deploy`, no grupo `docker` |
+| Pasta do repositório | `/home/deploy/nexxus-transport` |
+| Portas | `WEB_PORT` e `API_PORT` livres na máquina, escolhidas no passo 1. O padrão do compose (8080 e 3000) serve só em máquina dedicada a este projeto |
+| Domínio | o do time, ou o IP com hífens e `.sslip.io` no fim enquanto não houver domínio (`203.0.113.10` vira `203-0-113-10.sslip.io`) |
+
+## 1. Preparar a máquina (uma vez, quem administra)
+
+Uma máquina pequena com Ubuntu basta (1 vCPU e 2 GB de memória; o build do front é a parte que mais pede memória). Com um usuário que tenha sudo, instale o que faltar (pule o que já existir):
 
 ```bash
 # Docker (script oficial) e Caddy
@@ -24,68 +35,110 @@ sudo usermod -aG docker deploy
 
 No firewall do provedor, abra só as portas 22, 80 e 443.
 
-Como o usuário `deploy`:
+Escolha as portas do front e da API entre as livres. Esta lista mostra as que já estão em uso:
 
 ```bash
-git clone https://github.com/Nexxus-Hackathon/nexxus-transport.git app
-cd app
+sudo ss -ltnp | awk 'NR>1 {print $4}' | sort -u
+```
+
+Como o usuário `deploy` (`sudo -iu deploy`):
+
+```bash
+git clone https://github.com/Nexxus-Hackathon/nexxus-transport.git nexxus-transport
+cd nexxus-transport
 cp .env.example .env
 nano .env
 bash deploy/vm/deploy.sh
 ```
 
-Na máquina pública, defina no `.env` antes de rodar o `deploy.sh` (o script recusa subir uma demo aberta, salvo com `ALLOW_OPEN_DEMO=1` em máquina de teste):
+No `.env` da máquina, antes de rodar o `deploy.sh` (o script recusa subir uma demo aberta, salvo com `ALLOW_OPEN_DEMO=1` em máquina de teste):
 
 - `COUNTER_TOKEN` com um valor aleatório (por exemplo, `openssl rand -hex 24`);
 - `DEV_ROUTES=0` (ou mantenha `1` usando o mesmo `COUNTER_TOKEN` para proteger o reset);
-- `WEB_BIND=127.0.0.1` (para o front escutar só atrás do Caddy);
-- banco ligado (`COMPOSE_PROFILES=db` e `DATABASE_URL`) com `POSTGRES_PASSWORD` própria para os dados não sumirem a cada deploy.
+- `WEB_BIND=127.0.0.1`, para o front escutar só atrás do Caddy;
+- `WEB_PORT` e `API_PORT` com as portas livres escolhidas acima (por exemplo, `WEB_PORT=8082` e `API_PORT=3002`). O `deploy.sh` confere o health na `WEB_PORT`;
+- banco ligado (`COMPOSE_PROFILES=db` e `DATABASE_URL`) com `POSTGRES_PASSWORD` própria, para os dados não sumirem a cada deploy.
 
-Repositório privado: crie uma chave de deploy só de leitura (Settings > Deploy keys) e clone por SSH.
+O nome do projeto do Compose é fixo (`nexxus-transport`, no `docker-compose.yml`): contêineres e volumes não se misturam com os de outra aplicação na mesma máquina.
 
-## 2. Domínio e HTTPS
+O deploy termina com `No ar: {"ok":true,"data":"postgres"}`.
 
-1. Aponte o registro A do domínio para o IP da máquina.
-2. Em máquina só deste projeto, edite `deploy/vm/Caddyfile` com o domínio, copie para `/etc/caddy/Caddyfile` e rode `sudo systemctl reload caddy`. Em máquina que já hospeda outros sites, veja a seção específica abaixo.
+## 2. Domínio e HTTPS (uma vez, quem administra)
 
-O Caddy tira o certificado sozinho. Sem domínio ainda, a aplicação responde por HTTP no IP da máquina. Com a Cloudflare na frente, veja os comentários do Caddyfile.
-
-## 3. Publicar
-
-Da máquina, na pasta `app`:
+1. Aponte o registro A do domínio para o IP da máquina (com o sslip.io não há nada a registrar).
+2. Acrescente ao Caddyfile da máquina um bloco para o domínio, apontando para a `WEB_PORT` escolhida. Não substitua o arquivo: os blocos que já estão lá continuam valendo.
 
 ```bash
-bash deploy/vm/deploy.sh                 # sobe a main
-bash deploy/vm/deploy.sh minha-branch    # sobe uma branch, para testar antes do merge
+sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak
+printf '\n%s {\n\treverse_proxy 127.0.0.1:%s\n}\n' '<domínio>' '<WEB_PORT>' | sudo tee -a /etc/caddy/Caddyfile
+sudo caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl reload caddy
 ```
 
-O script atualiza o repositório, reconstrói, sobe e espera `GET /api/health` responder. Se a API não subir, mostra o log e termina com erro. O site mostra o que subiu por último: depois de testar uma branch, rode de novo sem argumento.
+O Caddy tira o certificado sozinho, desde que as portas 80 e 443 estejam abertas. Com a Cloudflare na frente, veja os comentários de `deploy/vm/Caddyfile`. Esse arquivo é um Caddyfile completo para máquina dedicada só a este projeto; numa máquina com outros sites, use só o bloco acima.
 
-## 4. Publicar pelo GitHub (opcional)
+## 3. Publicar (o time)
 
-O workflow `.github/workflows/deploy.yml` entra na máquina por SSH e roda o mesmo script.
+Pelo GitHub, sem entrar na máquina. Três jeitos de disparar o workflow `.github/workflows/deploy.yml`:
 
-Gere um par de chaves só para isso e autorize a pública na máquina:
+- **Botão:** Actions > Deploy > Run workflow, com o nome da branch ou da tag (padrão: `main`). Pelo terminal: `gh workflow run deploy.yml -f ref=main`.
+- **Tag `v*`:** `git tag v1.0 && git push origin v1.0` sobe exatamente aquele commit. Toda tag `v*` enviada ao GitHub publica.
+- **A cada push na `main`:** só com a variável do repositório `AUTO_DEPLOY` igual a `true`. Sem ela, merge não muda a demo.
+
+O deploy atualiza o repositório na máquina, reconstrói, sobe e espera `GET /api/health` responder. Se a API não subir, o log aparece na execução do workflow e ela termina com erro. Um deploy por vez: o seguinte espera o anterior terminar.
+
+O site mostra o que subiu por último. Para testar uma branch antes do merge, publique a branch e, depois de conferir, publique a `main` de novo.
+
+Quem administra também pode publicar de dentro da máquina, na pasta `nexxus-transport`, como `deploy`: `bash deploy/vm/deploy.sh` (a `main`), `bash deploy/vm/deploy.sh minha-branch` ou `bash deploy/vm/deploy.sh v1.0`.
+
+## 4. Chave e secrets do GitHub (uma vez, quem administra)
+
+O workflow entra na máquina por SSH com uma chave própria. O usuário `deploy` está no grupo `docker`, que equivale a root na máquina; por isso a chave entra no `authorized_keys` com um comando forçado, `deploy/vm/ci-deploy.sh`, e com `restrict` (sem terminal, sem redirecionamento de portas). O workflow manda só o nome da branch ou da tag; o `ci-deploy.sh` recusa qualquer coisa que não seja um nome e chama o `deploy.sh`.
+
+Gere o par numa máquina sua e autorize a pública com o comando forçado:
 
 ```bash
 ssh-keygen -t ed25519 -f deploy_key -N "" -C "github-actions-deploy"
-ssh-copy-id -i deploy_key.pub deploy@<IP da máquina>
+# O usuário deploy não tem senha: quem tem sudo na máquina acrescenta a linha.
+{ printf 'command="bash /home/deploy/nexxus-transport/deploy/vm/ci-deploy.sh",restrict '; cat deploy_key.pub; } |
+  ssh <usuário com sudo>@<IP da máquina> 'sudo install -d -m 700 -o deploy -g deploy /home/deploy/.ssh &&
+  sudo tee -a /home/deploy/.ssh/authorized_keys >/dev/null &&
+  sudo chown deploy:deploy /home/deploy/.ssh/authorized_keys && sudo chmod 600 /home/deploy/.ssh/authorized_keys'
+# A chave pública da própria máquina, para o workflow recusar outra no lugar dela.
+ssh-keyscan -t ed25519 <IP da máquina> > known_hosts
 ```
+
+A linha no `authorized_keys` fica assim:
+
+```
+command="bash /home/deploy/nexxus-transport/deploy/vm/ci-deploy.sh",restrict ssh-ed25519 AAAA... github-actions-deploy
+```
+
+Confira a impressão digital de `known_hosts` (`ssh-keygen -lf known_hosts`) com a que a máquina mostra (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`, nela). Com o SSH fora da porta 22, rode `ssh-keyscan -p <porta>`: o `known_hosts` sai com `[IP]:porta`.
+
+Para conferir a chave sem publicar nada: `ssh -i deploy_key deploy@<IP da máquina> 'x; id'` deve responder `Recusado: ... não é nome de branch nem de tag.`
 
 Em Settings > Secrets and variables > Actions:
 
 | Tipo | Nome | Valor |
 |---|---|---|
-| Secret | `DEPLOY_HOST` | IP ou domínio da máquina |
+| Secret | `DEPLOY_HOST` | IP ou domínio da máquina (o mesmo usado no `ssh-keyscan`) |
 | Secret | `DEPLOY_USER` | `deploy` |
 | Secret | `DEPLOY_SSH_KEY` | o conteúdo de `deploy_key` (a chave privada) |
+| Secret | `DEPLOY_KNOWN_HOSTS` | o conteúdo de `known_hosts` |
 | Secret | `DEPLOY_PORT` | só se o SSH não estiver na porta 22 |
-| Variable | `DEPLOY_DIR` | pasta do repositório na máquina, a partir da pasta do usuário. Padrão: `app` |
-| Variable | `AUTO_DEPLOY` | `true` para publicar a cada push na `main`. Sem ela, só manual |
+| Variable | `AUTO_DEPLOY` | `true` para publicar a cada push na `main`. Sem ela, só o botão e as tags |
 
-Apague o arquivo `deploy_key` da sua máquina depois de colar no GitHub.
+Com o `gh`, da pasta do repositório:
 
-Uso manual: Actions > Deploy > Run workflow, escolhendo a branch.
+```bash
+gh secret set DEPLOY_HOST -b "<IP da máquina>"
+gh secret set DEPLOY_USER -b deploy
+gh secret set DEPLOY_SSH_KEY < deploy_key
+gh secret set DEPLOY_KNOWN_HOSTS < known_hosts
+```
+
+Apague `deploy_key` da sua máquina depois de cadastrar o secret.
 
 ## 5. Conferir
 
@@ -99,13 +152,9 @@ O `/api/health` diz o que está no ar: `{"ok":true,"data":"postgres"}` (`data: "
 
 Depois abra o link no celular, pelo 4G: é o teste que pega DNS, certificado e firewall.
 
-## Máquina que já hospeda outras aplicações
+## Voltar atrás
 
-- Clone o repositório em uma pasta com nome próprio (por exemplo, `nexxus-transport`). Se o deploy for pelo GitHub, ponha o mesmo nome na variável `DEPLOY_DIR`.
-- No `.env`, escolha portas livres para `WEB_PORT` e `API_PORT` e defina `WEB_BIND=127.0.0.1`. O nome do projeto do Compose já é fixo (`nexxus-transport` no `docker-compose.yml`), para não dividir contêineres nem volumes com outras aplicações.
-- Antes de editar `/etc/caddy/Caddyfile`, faça uma cópia (`sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak`). Acrescente ao arquivo existente só o bloco do domínio apontando para `127.0.0.1:<WEB_PORT>`, sem sobrescrever o arquivo e sem incluir o bloco `:80`.
-- Valide a configuração com `sudo caddy validate --config /etc/caddy/Caddyfile` antes de rodar `sudo systemctl reload caddy`.
-- Para voltar atrás: rode `docker compose down` na pasta do projeto e restaure a cópia do Caddyfile (`sudo cp /etc/caddy/Caddyfile.bak /etc/caddy/Caddyfile && sudo systemctl reload caddy`).
+Na pasta `nexxus-transport`, como `deploy`: `docker compose down` (os volumes ficam). Restaure o Caddyfile: `sudo cp /etc/caddy/Caddyfile.bak /etc/caddy/Caddyfile && sudo systemctl reload caddy`. Para cortar o acesso do GitHub, apague a linha da chave em `/home/deploy/.ssh/authorized_keys`.
 
 ## Quando algo dá errado
 
@@ -115,9 +164,12 @@ Depois abra o link no celular, pelo 4G: é o teste que pega DNS, certificado e f
 | `deploy.sh` para no `git pull` | Alguém editou arquivo dentro da pasta, na máquina | `git status` na máquina; desfaça a mudança. A máquina só recebe o que está no GitHub |
 | Página abre, `/api` responde 502 | A API não subiu ou ainda está esperando o banco | `docker compose logs api` |
 | `health` mostra `"data":"memory"` | `DATABASE_URL` vazia no `.env`, ou `db` fora de `COMPOSE_PROFILES` | Corrija o `.env` e rode o deploy de novo |
-| Mudei o `.env` e nada mudou | As variáveis `VITE_*` entram no build; as outras, quando o container é recriado | `docker compose up -d --build` |
-| O Docker diz que a porta está em uso | Outra coisa na 8080 ou na 3000 | `WEB_PORT` e `API_PORT` no `.env` (e a porta no Caddyfile) |
-| Workflow falha com `Permission denied` | Chave errada no secret, ou a pública não está na máquina | Refaça o passo 4 |
+| Mudei o `.env` e nada mudou | As variáveis `VITE_*` entram no build; as outras, quando o container é recriado | Rode o deploy de novo |
+| O Docker diz que a porta está em uso | `WEB_PORT` ou `API_PORT` ocupada por outra coisa na máquina | Outras portas no `.env` e a mesma `WEB_PORT` no bloco do Caddyfile |
+| Workflow diz `Falta o secret` | Secret não cadastrado | Seção 4 |
+| Workflow falha com `Host key verification failed` | `DEPLOY_KNOWN_HOSTS` não bate com a máquina (chave refeita, outro IP, outra porta) | Refaça o `ssh-keyscan` com o mesmo endereço e porta dos secrets e confira a impressão digital |
+| Workflow falha com `Permission denied` | Chave errada no secret, ou a pública não está no `authorized_keys` do `deploy` | Refaça a seção 4 |
+| Workflow mostra `Recusado: ... não é nome de branch nem de tag` | O nome digitado no botão tem espaço, `..` ou caractere fora de letras, números, `.`, `_`, `-` e `/` | Rode de novo com o nome exato da branch ou da tag |
 | Disco cheio depois de muitos deploys | Imagens antigas do Docker | `docker system prune -af` (não apaga volumes) |
 
 ## O que fica fora do repositório

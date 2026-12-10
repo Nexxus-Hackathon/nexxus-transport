@@ -46,6 +46,19 @@ jobs:
               exit 1
             fi
           done
+      - name: Chave do deploy só aceita nome de branch ou tag
+        # deploy/vm/ci-deploy.sh é o comando forçado da chave do workflow de deploy. Recusa (saída 2) tudo que não
+        # é nome; um nome passa para o deploy.sh, que aqui para em seguida por falta de .env (saída 1).
+        run: |
+          bash -n deploy/vm/deploy.sh && bash -n deploy/vm/ci-deploy.sh
+          for ref in '' '-x' '../x' 'a..b' 'main; id' '$(id)' 'a b'; do
+            code=0; SSH_ORIGINAL_COMMAND="$ref" bash deploy/vm/ci-deploy.sh 2>/dev/null || code=$?
+            [ "$code" = 2 ] || { echo "Devia recusar: '$ref' (saída $code)"; exit 1; }
+          done
+          for ref in main v1.0 feat/x; do
+            code=0; SSH_ORIGINAL_COMMAND="$ref" bash deploy/vm/ci-deploy.sh >/dev/null 2>&1 || code=$?
+            [ "$code" != 2 ] || { echo "Devia aceitar: '$ref'"; exit 1; }
+          done
       - uses: actions/setup-node@v4
         with:
           node-version: 22
