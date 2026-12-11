@@ -1,9 +1,11 @@
 #!/bin/bash
 # Deploy na máquina da demo: atualiza o repositório, sobe os serviços de novo e confere o health.
 #
-# Uso, de dentro da pasta do repositório na máquina (ou pelo workflow .github/workflows/deploy.yml):
+# Uso, de dentro da pasta do repositório na máquina (ou pelo workflow .github/workflows/deploy.yml, que chega
+# aqui por deploy/vm/ci-deploy.sh):
 #   bash deploy/vm/deploy.sh                  sobe a main
 #   bash deploy/vm/deploy.sh minha-branch     sobe uma branch, para testar antes do merge
+#   bash deploy/vm/deploy.sh v1.0             sobe uma versão marcada (tag), exatamente aquele commit
 #
 # O site público mostra o que subiu por último: depois de testar uma branch, rode de novo sem argumento.
 # Para no primeiro erro. Se alguém editou arquivo dentro da pasta na máquina, o git recusa e nada sobe:
@@ -48,7 +50,7 @@ env_value() {
 # Tudo dentro de uma função: o bash lê o script inteiro antes de rodar, então o `git pull` pode trocar este
 # arquivo no meio do caminho sem bagunçar a execução.
 main() {
-  local branch="${1:-main}"
+  local ref="${1:-main}"
   cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
   [ -f .env ] || { echo "Falta o arquivo .env nesta pasta (copie de .env.example)."; exit 1; }
@@ -75,9 +77,14 @@ main() {
     exit 1
   fi
 
-  git fetch --prune origin
-  git checkout "$branch"
-  git pull --ff-only origin "$branch"
+  # --force: uma tag refeita no GitHub substitui a antiga daqui.
+  git fetch --prune --tags --force origin
+  if git show-ref --verify --quiet "refs/tags/$ref"; then
+    git checkout --detach "refs/tags/$ref"
+  else
+    git checkout "$ref"
+    git pull --ff-only origin "$ref"
+  fi
   echo "Subindo: $(git log --oneline -1 | cut -c1-100)"
 
   docker compose up -d --build --remove-orphans

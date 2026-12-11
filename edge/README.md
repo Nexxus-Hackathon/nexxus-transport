@@ -145,6 +145,10 @@ The log prints the frames per second every ten seconds.
   line (`--axis x --line 0.6 --inside after`): the board with the Edge TPU and a laptop on CPU both counted 4 entries
   and 5 exits, equal to the hand count. The board ran it at 33.8 frames/s. It is one clip with few people, one at a
   time: it shows that the chain works and is not an accuracy figure.
+- Live run in a library corridor (9 Dec), 16 minutes, 52 passages counted by hand from a phone video: 30 of 32 one
+  way and 19 of 20 the other, 5% to 6% off on the totals. Passage by passage, 12 were missed and 9 counts had no
+  passage, for people alone and in groups alike; 8 passages along the corridor gave 3 false counts. The camera
+  looked along the corridor, not across a door. Details in the main README, under "Measured on the board".
 
 ## Measuring accuracy with recorded videos
 
@@ -257,7 +261,7 @@ network, camera or model, and finish in under a second. The test names are the s
 | Detector | Run on the board with the Edge TPU and on its CPU, and on a laptop CPU, with the model above and the OpenCV sample video: people are found and counted |
 | Whole chain | Counter sending to the real API, with made-up people, with the sample video and with a USB webcam |
 | Coral Dev Board | Edge TPU, the sample video, a corridor clip and a live USB webcam indoors (see "Measured on the board") |
-| Counting accuracy at a doorway or a real bus door | Not measured |
+| Counting accuracy | One live run in a library corridor (see "Measured on the board"). Not measured at a bus door |
 
 ## Known limits
 
