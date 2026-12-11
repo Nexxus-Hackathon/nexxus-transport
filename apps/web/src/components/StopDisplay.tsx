@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { crowdLevel } from "@app/contract";
+import { crowdLevel, exampleSimulation } from "@app/contract";
 import type { Arrival, StopBoard } from "@app/contract";
 import { api } from "../api";
 import { useI18n } from "../i18n";
 import { formatTime } from "../lib/format";
 import { keptBoardRemaining } from "../lib/keptBoard";
+import { lineStrip } from "../lib/lineStrip";
 import { routeLongName, vehicleLabel } from "../lib/labels";
 import { hashFor } from "../lib/route";
 import { adviceText, boardSpeech } from "../lib/speech";
 import { CrowdPeople } from "./CrowdPeople";
+import { LangSwitch } from "./LangSwitch";
+import { LineStripView } from "./LineStripView";
 import { WeatherLine } from "./WeatherLine";
 
 /** De quanto em quanto tempo a tela busca o quadro de novo. */
@@ -37,18 +40,18 @@ function SourceNote({ arrival }: { arrival: Arrival }) {
   return <span className="source">{stale ? t.lastCountAt(time) : t.liveCountAt(time)}</span>;
 }
 
-/** O próximo ônibus em destaque: ocupa metade da tela, com o fundo tingido pela lotação. */
-function NextArrival({ arrival, route }: { arrival: Arrival; route: StopBoard["route"] }) {
+/** O próximo ônibus em destaque: um bloco inteiro na cor da lotação, com o nível escrito e as pessoas desenhadas. */
+function NextArrival({ arrival }: { arrival: Arrival }) {
   const { t } = useI18n();
   const { occupancy } = arrival;
   const level = occupancy.stale ? "stale" : `level-${crowdLevel(occupancy.status)}`;
   return (
     <section className={`next next--${level}`} aria-label={t.nextBus}>
-      <p className="next__kicker">{t.nextBus}</p>
+      <div className="next__top">
+        <p className="next__kicker">{t.nextBus}</p>
+        <p className="next__vehicle">{vehicleLabel(occupancy.vehicle, t)}</p>
+      </div>
       <div className="next__eta"><Eta minutes={arrival.etaMinutes} /></div>
-      <p className="next__vehicle">
-        {vehicleLabel(occupancy.vehicle, t)} <span>{route.shortName} · {routeLongName(route, t)}</span>
-      </p>
       <CrowdPeople occupancy={occupancy} large detail />
       <p className="next__source"><SourceNote arrival={arrival} /></p>
     </section>
@@ -113,6 +116,7 @@ function ListenButton({ board }: { board: StopBoard }) {
 export function StopDisplay({ stopId }: { stopId: string }) {
   const { t, lang } = useI18n();
   const board = useQuery({ queryKey: ["board", stopId], queryFn: () => api.getStopBoard(stopId), refetchInterval: REFRESH_MS });
+  const network = useQuery({ queryKey: ["network"], queryFn: api.getNetwork, staleTime: Infinity });
   const [tick, setTick] = useState(0);
   // quadro mantido: a última atualização falhou, mas há um quadro anterior para mostrar
   const kept = board.isError && board.data !== undefined;
@@ -145,34 +149,42 @@ export function StopDisplay({ stopId }: { stopId: string }) {
   const [next, later] = arrivals;
   const adviceLine = adviceText(advice, t);
   const updatedTime = formatTime(generatedAt, lang, { seconds: true });
+  const strip = network.data ? lineStrip(network.data.stops, stop.id, arrivals, exampleSimulation.minutesBetweenStops) : null;
   return (
-    <section className="stop" aria-labelledby="stop-title">
+    <section className={`stop${later ? "" : " stop--single"}`} aria-labelledby="stop-title">
       {kept && <p className="stop__notice" role="status">{t.boardKeptNotice(updatedTime)}</p>}
-      <div className="stop__grid">
-        {next ? <NextArrival arrival={next} route={route} /> : <section className="next next--empty"><p className="notice">{t.noArrivals}</p></section>}
 
-        <div className="stop__side">
-          <header className="stop__head">
-            <h2 id="stop-title" className="stop__name">{stop.name}</h2>
-            <span className="stop__clock">{formatTime(generatedAt, lang)}</span>
-            <p className="stop__route">{t.stopLine(route.shortName, routeLongName(route, t))}</p>
-          </header>
-
-          {later && <LaterArrival arrival={later} />}
-
-          {/* quem usa leitor de tela ouve a sugestão quando ela muda */}
-          <div aria-live="polite">
-            {adviceLine && <p className={`advice advice--${advice.kind}`}>{adviceLine}</p>}
-          </div>
+      <header className="stop__head">
+        <span className="stop__line" aria-hidden="true">{route.shortName}</span>
+        <div className="stop__title">
+          <h1 id="stop-title" className="stop__name">{stop.name}</h1>
+          <p className="stop__route">{t.stopLine(route.shortName, routeLongName(route, t))}</p>
         </div>
+        <span className="stop__clock">{formatTime(generatedAt, lang)}</span>
+      </header>
+
+      {next ? <NextArrival arrival={next} /> : <section className="next next--empty"><p className="next__none">{t.noArrivals}</p></section>}
+      {later && <LaterArrival arrival={later} />}
+
+      <div className={`decision${adviceLine ? ` decision--${advice.kind}` : " decision--none"}`}>
+        {/* quem usa leitor de tela ouve a sugestão quando ela muda */}
+        <div className="decision__text" aria-live="polite">
+          {adviceLine && <p>{adviceLine}</p>}
+        </div>
+        <ListenButton board={board.data} />
       </div>
 
+      {strip && <LineStripView strip={strip} />}
+
       <footer className="stop__foot">
-        <ListenButton board={board.data} />
         <WeatherLine weather={weather} />
         <span>{t.boardUpdatedAt(updatedTime)}</span>
         <span>{t.prototypeNote}</span>
         {weather && <span>{t.weatherCredit}</span>}
+        <span className="stop__tools">
+          <a className="link" href={hashFor({ name: "panel" })}>{t.backToPanel}</a>
+          <LangSwitch />
+        </span>
       </footer>
     </section>
   );

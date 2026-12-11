@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { StoredCount, VehicleOccupancy } from "@app/contract";
 import { API_BASE, API_MODE, api } from "../api";
 import { useI18n } from "../i18n";
-import { formatTime } from "../lib/format";
+import { formatNumber, formatTime } from "../lib/format";
 import { routeLongName, vehicleLabel } from "../lib/labels";
 import { hashFor } from "../lib/route";
 import { SMS_MAX_LENGTH, smsText } from "../lib/sms";
@@ -37,8 +37,15 @@ function arrivalDelay(count: StoredCount): number {
   return Math.round((Date.parse(count.receivedAt) - Date.parse(count.at)) / 60_000);
 }
 
+/** Contagem que chegou há pouco: a linha aparece destacada por alguns segundos, para a chegada ser vista. */
+const FRESH_MS = 8000;
+function isFresh(count: StoredCount, now: number): boolean {
+  return now - Date.parse(count.receivedAt) < FRESH_MS;
+}
+
 function CountsTable({ counts, labels }: { counts: StoredCount[]; labels: Map<string, string> }) {
   const { t, lang } = useI18n();
+  const now = Date.now();
   return (
     <div className="table-wrap">
       <table className="table">
@@ -56,13 +63,15 @@ function CountsTable({ counts, labels }: { counts: StoredCount[]; labels: Map<st
           {counts.map((count) => {
             const delay = arrivalDelay(count);
             return (
-              <tr key={`${count.vehicleId}/${count.id}`}>
+              <tr key={`${count.vehicleId}/${count.id}`} className={isFresh(count, now) ? "table__row--new" : undefined}>
                 <td className="table__short">{formatTime(count.at, lang, { seconds: true })}</td>
                 <td className="table__short">{labels.get(count.vehicleId) ?? count.vehicleId}</td>
                 <td className="table__number">{count.boarded}</td>
                 <td className="table__number">{count.alighted}</td>
                 <td>{delay >= 1 ? t.receivedLate(delay) : t.receivedOnTime}</td>
-                <td>{count.weather ? weatherText(count.weather, t, lang) : "·"}</td>
+                <td className="table__short" title={count.weather ? weatherText(count.weather, t, lang) : undefined}>
+                  {count.weather ? t.temperature(formatNumber(count.weather.temperatureC, lang)) : "·"}
+                </td>
               </tr>
             );
           })}
@@ -113,81 +122,85 @@ export function OperatorPanel() {
   const feedUrl = `${API_BASE}/gtfs-rt/vehicle-positions`;
 
   return (
-    <>
-      <section className="panel" aria-labelledby="vehicles-title">
-        <div className="panel__head">
-          <h2 id="vehicles-title" className="panel__title">{t.vehiclesTitle}</h2>
-          {network.data && <span className="panel__note">{t.stopLine(network.data.route.shortName, routeLongName(network.data.route, t))}</span>}
-        </div>
-        {vehicles.isPending && <p className="notice">{t.loading}</p>}
-        {vehicles.isError && (
-          <p className="notice notice--bad" role="alert">
-            {t.vehiclesError}{" "}
-            <button className="link" type="button" onClick={() => vehicles.refetch()}>{t.retry}</button>
-          </p>
-        )}
-        <ul className="vehicles">
-          {vehicles.data?.map((occupancy) => <VehicleCard key={occupancy.vehicle.id} occupancy={occupancy} />)}
-        </ul>
-      </section>
-
-      <section className="panel" aria-labelledby="stops-title">
-        <div className="panel__head">
-          <h2 id="stops-title" className="panel__title">{t.stopsTitle}</h2>
-        </div>
-        <p className="panel__note">{t.stopsHint}</p>
-        <ul className="chips">
-          {stops.map((stop) => (
-            <li key={stop.id}><a className="chip" href={hashFor({ name: "stop", stopId: stop.id })}>{stop.name}</a></li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="panel" aria-labelledby="weather-title">
-        <div className="panel__head">
-          <h2 id="weather-title" className="panel__title">{t.weatherTitle}</h2>
-          {weather.data?.now && <span className="panel__note">{t.weatherCredit}</span>}
-        </div>
-        {weather.isPending ? <p className="notice">{t.loading}</p> : <p><WeatherLine weather={weather.data?.now ?? null} /></p>}
-      </section>
-
-      <section className="panel" aria-labelledby="counts-title">
-        <div className="panel__head">
-          <h2 id="counts-title" className="panel__title">{t.countsTitle}</h2>
-        </div>
-        {counts.isPending && <p className="notice">{t.loading}</p>}
-        {counts.isError && (
-          <p className="notice notice--bad" role="alert">
-            {t.countsError}{" "}
-            <button className="link" type="button" onClick={() => counts.refetch()}>{t.retry}</button>
-          </p>
-        )}
-        {counts.data?.length === 0 && <p className="notice">{t.countsEmpty}</p>}
-        {counts.data && counts.data.length > 0 && <CountsTable counts={counts.data} labels={labels} />}
-      </section>
-
-      <section className="panel" aria-labelledby="sms-title">
-        <div className="panel__head">
-          <h2 id="sms-title" className="panel__title">{t.smsTitle}</h2>
-        </div>
-        <p className="panel__note">{t.smsHint}</p>
-        {stops.length > 0 && <SmsPreview stops={stops} />}
-      </section>
-
-      <section className="panel" aria-labelledby="feed-title">
-        <div className="panel__head">
-          <h2 id="feed-title" className="panel__title">{t.feedTitle}</h2>
-        </div>
-        <p className="panel__note">{t.feedHint}</p>
-        {API_MODE === "http" ? (
-          <ul className="chips">
-            <li><a className="chip" href={`${feedUrl}?format=json`} target="_blank" rel="noreferrer">{t.feedJson}</a></li>
-            <li><a className="chip" href={feedUrl}>{t.feedProto}</a></li>
+    <div className="board-grid">
+      <div className="board-grid__main">
+        <section className="panel" aria-labelledby="vehicles-title">
+          <div className="panel__head">
+            <h2 id="vehicles-title" className="panel__title">{t.vehiclesTitle}</h2>
+            {network.data && <span className="panel__note">{t.stopLine(network.data.route.shortName, routeLongName(network.data.route, t))}</span>}
+          </div>
+          {vehicles.isPending && <p className="notice">{t.loading}</p>}
+          {vehicles.isError && (
+            <p className="notice notice--bad" role="alert">
+              {t.vehiclesError}{" "}
+              <button className="link" type="button" onClick={() => vehicles.refetch()}>{t.retry}</button>
+            </p>
+          )}
+          <ul className="vehicles">
+            {vehicles.data?.map((occupancy) => <VehicleCard key={occupancy.vehicle.id} occupancy={occupancy} />)}
           </ul>
-        ) : (
-          <p className="notice">{t.feedMock}</p>
-        )}
-      </section>
-    </>
+        </section>
+
+        <section className="panel" aria-labelledby="counts-title">
+          <div className="panel__head">
+            <h2 id="counts-title" className="panel__title">{t.countsTitle}</h2>
+          </div>
+          {counts.isPending && <p className="notice">{t.loading}</p>}
+          {counts.isError && (
+            <p className="notice notice--bad" role="alert">
+              {t.countsError}{" "}
+              <button className="link" type="button" onClick={() => counts.refetch()}>{t.retry}</button>
+            </p>
+          )}
+          {counts.data?.length === 0 && <p className="notice">{t.countsEmpty}</p>}
+          {counts.data && counts.data.length > 0 && <CountsTable counts={counts.data} labels={labels} />}
+        </section>
+      </div>
+
+      <div className="board-grid__side">
+        <section className="panel" aria-labelledby="stops-title">
+          <div className="panel__head">
+            <h2 id="stops-title" className="panel__title">{t.stopsTitle}</h2>
+          </div>
+          <p className="panel__note">{t.stopsHint}</p>
+          <ul className="chips">
+            {stops.map((stop) => (
+              <li key={stop.id}><a className="chip" href={hashFor({ name: "stop", stopId: stop.id })}>{stop.name}</a></li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="panel" aria-labelledby="weather-title">
+          <div className="panel__head">
+            <h2 id="weather-title" className="panel__title">{t.weatherTitle}</h2>
+            {weather.data?.now && <span className="panel__note">{t.weatherCredit}</span>}
+          </div>
+          {weather.isPending ? <p className="notice">{t.loading}</p> : <p><WeatherLine weather={weather.data?.now ?? null} /></p>}
+        </section>
+
+        <section className="panel" aria-labelledby="sms-title">
+          <div className="panel__head">
+            <h2 id="sms-title" className="panel__title">{t.smsTitle}</h2>
+          </div>
+          <p className="panel__note">{t.smsHint}</p>
+          {stops.length > 0 && <SmsPreview stops={stops} />}
+        </section>
+
+        <section className="panel" aria-labelledby="feed-title">
+          <div className="panel__head">
+            <h2 id="feed-title" className="panel__title">{t.feedTitle}</h2>
+          </div>
+          <p className="panel__note">{t.feedHint}</p>
+          {API_MODE === "http" ? (
+            <ul className="chips">
+              <li><a className="chip" href={`${feedUrl}?format=json`} target="_blank" rel="noreferrer">{t.feedJson}</a></li>
+              <li><a className="chip" href={feedUrl}>{t.feedProto}</a></li>
+            </ul>
+          ) : (
+            <p className="notice">{t.feedMock}</p>
+          )}
+        </section>
+      </div>
+    </div>
   );
 }

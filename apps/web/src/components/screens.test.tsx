@@ -97,11 +97,43 @@ describe("Dois próximos ônibus com lotação", () => {
     expect(html).toContain("next--level-2");
     expect(html.indexOf("Próximo ônibus")).toBeLessThan(html.indexOf("Ônibus 1"));
     expect(html.indexOf("Depois")).toBeLessThan(html.indexOf("Ônibus 2"));
-    expect(html).toContain("3 de 4 · Só em pé");
+    // o nível em palavras, as pessoas cheias e, para leitor de tela, o nível em número
+    expect(html).toContain("Só em pé<span class=\"sr-only\">, nível 3 de 4</span>");
+    expect(html).toContain("Com lugares<span class=\"sr-only\">, nível 1 de 4</span>");
+    expect(html).not.toContain("3 de 4 ·");
     expect(html).toContain("40 a bordo, 36 lugares sentados");
-    expect(html).toContain("1 de 4 · Com lugares");
     expect(html.split("crowd__person--on").length - 1).toBe(4);
     expect(html).toContain("Contagem ao vivo às");
+  });
+
+  it("a sugestão fica numa faixa própria, com cor diferente para esperar e para embarcar", () => {
+    const html = render(<StopDisplay stopId="terminal" />, [[["board", "terminal"], board]]);
+    expect(html).toContain("decision decision--wait");
+    const boardNow = buildStopBoard(exampleNetwork, "terminal", [buildOccupancy(bus1, 5, "camera", NOW.toISOString()), occupancies[1]], 0, weather, NOW);
+    const boardHtml = render(<StopDisplay stopId="terminal" />, [[["board", "terminal"], boardNow]]);
+    expect(boardHtml).toContain("decision decision--board");
+    expect(boardHtml).toContain("Pode embarcar no primeiro ônibus.");
+  });
+
+  it("com a linha carregada, a tira mostra os pontos antes deste e os dois ônibus no caminho", () => {
+    const html = render(<StopDisplay stopId="terminal" />, [
+      [["board", "terminal"], board],
+      [["network"], exampleNetwork],
+    ]);
+    expect(html).toContain("Onde estão os ônibus");
+    expect(html.indexOf('strip__name">Hospital')).toBeLessThan(html.indexOf('strip__name">Campus'));
+    expect(html.indexOf('strip__name">Hospital')).toBeGreaterThan(-1);
+    expect(html).toContain("Você está aqui");
+    // Ônibus 1 a 3 min: três quartos de trecho antes do Terminal, na tira de quatro trechos
+    expect(html).toContain("strip__bus strip__bus--level-2 strip__bus--row-0\" style=\"left:81.25%");
+    expect(html).toContain("strip__bus--level-0 strip__bus--row-1\" style=\"left:50%");
+  });
+
+  it("a tela do ponto não tem o cabeçalho de quem opera a demo, só o link discreto no rodapé", () => {
+    const html = render(<StopDisplay stopId="terminal" />, [[["board", "terminal"], board]]);
+    expect(html).toContain('<h1 id="stop-title" class="stop__name">Terminal</h1>');
+    expect(html).not.toContain("Lotação dos ônibus");
+    expect(html).toContain('href="#/painel"');
   });
 
   it("sem dado recente, o destaque não mostra nível nem quantos estão a bordo", () => {
