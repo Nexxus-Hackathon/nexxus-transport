@@ -152,6 +152,28 @@ O `/api/health` diz o que está no ar: `{"ok":true,"data":"postgres"}` (`data: "
 
 Depois abra o link no celular, pelo 4G: é o teste que pega DNS, certificado e firewall.
 
+Para conferir que o contador alcança a demo pública, envie pessoas inventadas com o `COUNTER_TOKEN` da máquina e veja a contagem aparecer em `#/painel`:
+
+```bash
+cd edge
+COUNTER_TOKEN=<token> python3 -m counter --source synthetic --api https://<domínio>/api --vehicle bus-1
+```
+
+O teste do contador e o reset da seção 6 pedem o `COUNTER_TOKEN`. Peça o valor a quem administra a máquina e não cole o token em issue, pull request ou chat.
+
+## 6. Preparar a gravação da demo
+
+1. Quem administra põe `VEHICLE_CAPACITY=bus-1:4:8` no `.env` da máquina: o Ônibus 1 fica com 4 lugares e capacidade 8, e poucas pessoas passando por uma porta já mudam o nível de lotação. `DEV_ROUTES=1` fica até o fim da gravação. Depois, o time publica pela Action (Actions > Deploy > Run workflow, seção 3) para a mudança valer.
+2. Antes de cada tomada, zere as contagens e pare o relógio da simulação. Os ônibus ficam a 3 e a 8 minutos do Terminal até o próximo reset:
+
+   ```bash
+   curl -X POST -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' \
+     -d '{"freeze": true}' https://<domínio>/api/dev/reset
+   ```
+
+   A resposta é `{"counts":0,"clock":"frozen"}`. Sem `{"freeze": true}`, o relógio volta a andar.
+3. Depois da gravação, se o reset não for mais necessário, quem administra deixa `DEV_ROUTES=0` e `VEHICLE_CAPACITY=` vazio no `.env`, e o time publica de novo pela Action.
+
 ## Voltar atrás
 
 Na pasta `nexxus-transport`, como `deploy`: `docker compose down` (os volumes ficam). Restaure o Caddyfile: `sudo cp /etc/caddy/Caddyfile.bak /etc/caddy/Caddyfile && sudo systemctl reload caddy`. Para cortar o acesso do GitHub, apague a linha da chave em `/home/deploy/.ssh/authorized_keys`.
