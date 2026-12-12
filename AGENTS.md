@@ -1,4 +1,4 @@
-# Lotação dos ônibus (nome provisório)
+# Nexxus
 
 Mostra, no ponto e antes do embarque, quão cheios estão os próximos ônibus. A contagem é feita dentro do ônibus por um contador com câmera que envia só números, nunca imagens; a API guarda as contagens e as publica na tela do ponto, no painel da operadora e em um feed GTFS-Realtime.
 

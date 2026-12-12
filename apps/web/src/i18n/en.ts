@@ -1,7 +1,7 @@
 import type { Texts } from "./pt";
 
 export const en: Texts = {
-  appName: "Bus occupancy",
+  appName: "Nexxus",
   tagline: "How many people each bus carries, from the onboard counter to the stop and the operator.",
   modeMock: "Example data",
   modeHttp: "API",

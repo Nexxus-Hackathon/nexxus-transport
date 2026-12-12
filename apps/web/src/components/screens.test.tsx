@@ -132,7 +132,7 @@ describe("Dois próximos ônibus com lotação", () => {
   it("a tela do ponto não tem o cabeçalho de quem opera a demo, só o link discreto no rodapé", () => {
     const html = render(<StopDisplay stopId="terminal" />, [[["board", "terminal"], board]]);
     expect(html).toContain('<h1 id="stop-title" class="stop__name">Terminal</h1>');
-    expect(html).not.toContain("Lotação dos ônibus");
+    expect(html).not.toContain("Nexxus");
     expect(html).toContain('href="#/painel"');
   });
 

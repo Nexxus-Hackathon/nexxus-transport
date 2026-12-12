@@ -1,6 +1,6 @@
 /** Textos da interface em português. É a forma de referência: en.ts precisa ter as mesmas chaves. */
 export const pt = {
-  appName: "Lotação dos ônibus",
+  appName: "Nexxus",
   tagline: "Quantas pessoas cada ônibus leva, do contador a bordo até o ponto e a operadora.",
   modeMock: "Dados de exemplo",
   modeHttp: "API",
